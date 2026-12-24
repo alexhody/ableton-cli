@@ -4,6 +4,7 @@ from __future__ import annotations
 def test_transport_command_specs_validate_against_current_surfaces() -> None:
     from ableton_cli.actions import stable_action_capability_map, stable_action_command_map
     from ableton_cli.capabilities import required_remote_commands
+    from ableton_cli.client.ableton_client import AbletonClient
     from ableton_cli.command_specs import TRANSPORT_COMMAND_SPECS, public_command_names
     from ableton_cli.commands import transport
     from ableton_cli.contracts.registry import get_registered_contracts
@@ -29,7 +30,9 @@ def test_transport_command_specs_validate_against_current_surfaces() -> None:
 
     for spec in TRANSPORT_COMMAND_SPECS:
         assert spec.command_name in public_commands
-        assert module_specs[spec.command_name] == spec.client_method
+        assert callable(getattr(AbletonClient, spec.client_method))
+        if spec.command_name in module_specs:  # restated in the module, so it can drift
+            assert module_specs[spec.command_name] == spec.client_method
         assert spec.remote_command in required
         assert spec.command_name in contracts
         if spec.action_name is None:

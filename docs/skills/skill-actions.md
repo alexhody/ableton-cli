@@ -20,8 +20,24 @@ Stable action names and CLI mappings for automation wrappers.
 | `transport_position_get` | `uv run ableton-cli --output json transport position get` | Read current transport beat/time position. |
 | `transport_position_set` | `uv run ableton-cli --output json transport position set <beats>` | Move transport playhead to a beat position, verified by read-back. |
 | `transport_rewind` | `uv run ableton-cli --output json transport rewind` | Rewind transport playhead to beat 0. |
+| `transport_loop_get` | `uv run ableton-cli --output json transport loop get` | Read the Arrangement loop region and switch. |
+| `transport_loop_set` | `uv run ableton-cli --output json transport loop set --start <beats> --end <beats> --enabled true` | Move the Arrangement loop or turn it on or off. |
+| `transport_punch_get` | `uv run ableton-cli --output json transport punch get` | Read the punch-in and punch-out switches. |
+| `transport_punch_set` | `uv run ableton-cli --output json transport punch set --in true --out true` | Turn punch-in or punch-out on or off. |
+| `transport_metronome_get` | `uv run ableton-cli --output json transport metronome get` | Read the metronome switch and the count-in length. |
+| `transport_metronome_set` | `uv run ableton-cli --output json transport metronome set <true-or-false>` | Turn the metronome on or off. |
+| `transport_signature_get` | `uv run ableton-cli --output json transport signature get` | Read the time signature. |
+| `transport_signature_set` | `uv run ableton-cli --output json transport signature set <numerator/denominator>` | Set the time signature. |
+| `transport_launch_quantization_get` | `uv run ableton-cli --output json transport launch-quantization get` | Read the global launch quantization. |
+| `transport_launch_quantization_set` | `uv run ableton-cli --output json transport launch-quantization set <value>` | Set the global launch quantization. |
+| `transport_capture_midi` | `uv run ableton-cli --output json transport capture-midi` | Turn just-played MIDI into a clip. |
 | `arrangement_record_start` | `uv run ableton-cli --output json arrangement record start` | Start arrangement recording when supported by Live API. |
 | `arrangement_record_stop` | `uv run ableton-cli --output json arrangement record stop` | Stop arrangement recording when supported by Live API. |
+| `locators_list` | `uv run ableton-cli --output json arrangement locator list` | List Arrangement locators in time order. |
+| `locator_add` | `uv run ableton-cli --output json arrangement locator add <beats> --name <name>` | Add an Arrangement locator, reporting where Live placed it. |
+| `locator_rename` | `uv run ableton-cli --output json arrangement locator rename <new-name> --index <locator>` | Rename one Arrangement locator. |
+| `locator_delete` | `uv run ableton-cli --output json arrangement locator delete --index <locator>` | Delete one Arrangement locator. |
+| `locator_jump` | `uv run ableton-cli --output json arrangement locator jump --index <locator>` | Move the playhead to an Arrangement locator. |
 | `list_tracks` | `uv run ableton-cli --output json tracks list` | List all tracks and their basic properties. |
 | `create_midi_track` | `uv run ableton-cli --output json tracks create midi [--index <index>]` | Insert a MIDI track at an index or append. |
 | `create_audio_track` | `uv run ableton-cli --output json tracks create audio [--index <index>]` | Insert an audio track at an index or append. |

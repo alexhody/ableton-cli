@@ -7,7 +7,11 @@ import typer
 
 from ._arrangement_shared import require_arrangement_clip_index, require_track_index
 from ._arrangement_specs import ArrangementCommandSpec
-from ._validation import invalid_argument, require_absolute_path, require_non_negative_float
+from ._validation import (
+    require_absolute_path,
+    require_bool_option,
+    require_non_negative_float,
+)
 
 PROPS_GET_SPEC = ArrangementCommandSpec(
     command_name="arrangement clip props get",
@@ -42,18 +46,6 @@ FILE_REPLACE_SPEC = ArrangementCommandSpec(
     client_method="arrangement_clip_file_replace",
 )
 CommandRunner = Callable[..., None]
-
-
-def _bool_option(name: str, value: str) -> bool:
-    normalized = value.strip().lower()
-    if normalized in {"true", "1", "yes", "on"}:
-        return True
-    if normalized in {"false", "0", "no", "off"}:
-        return False
-    raise invalid_argument(
-        message=f"{name} must be true or false, got {value!r}",
-        hint=f"Pass --{name} true or --{name} false.",
-    )
 
 
 def _track_index_kwargs(track: int, index: int) -> dict[str, int]:
@@ -99,7 +91,7 @@ def _register_loop_set(loop_app: typer.Typer, run_client_command_spec: CommandRu
                     "start", start, hint="Use a non-negative --start."
                 ),
                 "end": require_non_negative_float("end", end, hint="Use a non-negative --end."),
-                "enabled": _bool_option("enabled", enabled),
+                "enabled": require_bool_option("enabled", enabled),
             },
         )
 
@@ -170,7 +162,7 @@ def _register_warp_set(warp_app: typer.Typer, run_client_command_spec: CommandRu
             method_kwargs=lambda: {
                 "track": require_track_index(track),
                 "index": require_arrangement_clip_index(index),
-                "enabled": _bool_option("enabled", enabled),
+                "enabled": require_bool_option("enabled", enabled),
                 "mode": mode,
             },
         )

@@ -573,7 +573,7 @@ def _ref_object(name: str, value: Any, *, allowed_modes: set[str]) -> dict[str, 
     if mode in {"name", "return_name"}:
         require_keys({"mode", "name"})
         return {"mode": mode, "name": _non_empty_string(f"{name}.name", value.get("name"))}
-    if mode in {"selected", "main"}:
+    if mode in {"selected", "main", "next", "previous"}:
         require_keys({"mode"})
         return {"mode": mode}
     if mode == "query":
@@ -631,6 +631,12 @@ def _parameter_ref(value: Any) -> dict[str, Any]:
         value,
         allowed_modes={"index", "name", "query", "stable_ref", "key"},
     )
+
+
+def _locator_ref(value: Any, *, relative: bool = False) -> dict[str, Any]:
+    """Locator selector; ``relative`` also allows the neighbours of the playhead."""
+    modes = {"index", "name", "next", "previous"} if relative else {"index", "name"}
+    return _ref_object("locator_ref", value, allowed_modes=modes)
 
 
 def _device_parameter_args(

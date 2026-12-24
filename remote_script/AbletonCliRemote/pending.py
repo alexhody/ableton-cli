@@ -19,7 +19,7 @@ DoneCallback = Callable[[dict[str, Any] | None, Exception | None], None]
 class PendingResult:
     """A result read on a later tick. It resolves once; later reads repeat that outcome."""
 
-    __slots__ = ("_ready", "_result", "timeout_s", "_callbacks", "_outcome")
+    __slots__ = ("_ready", "_result", "timeout_s", "_callbacks", "_outcome", "_translate_error")
 
     def __init__(
         self,
@@ -33,6 +33,7 @@ class PendingResult:
         self.timeout_s = timeout_s
         self._callbacks: list[DoneCallback] = []
         self._outcome: tuple[dict[str, Any] | None, Exception | None] | None = None
+        self._translate_error: Callable[[Exception], Exception] | None = None
 
     @property
     def done(self) -> bool:
@@ -45,6 +46,10 @@ class PendingResult:
         """Called once with ``(result, None)`` or ``(None, error)`` when this resolves."""
         self._callbacks.append(callback)
 
+    def translate_errors(self, translate: Callable[[Exception], Exception]) -> None:
+        """Raise ``translate(error)`` instead of the error ``result()`` raised."""
+        self._translate_error = translate
+
     def resolve(self) -> dict[str, Any]:
         """Read the result now, whether or not it is ready, and keep that outcome."""
         if self._outcome is None:
@@ -56,6 +61,8 @@ class PendingResult:
                 callback(*self._outcome)
         result, error = self._outcome
         if error is not None:
+            if self._translate_error is not None:
+                raise self._translate_error(error) from error
             raise error
         return result  # type: ignore[return-value]
 

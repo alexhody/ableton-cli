@@ -88,13 +88,36 @@ uv run ableton-cli transport tempo set 128
 uv run ableton-cli transport position get
 uv run ableton-cli transport position set 32
 uv run ableton-cli transport rewind
+uv run ableton-cli transport loop get
+uv run ableton-cli transport loop set --start 32 --end 64 --enabled true
+uv run ableton-cli transport loop set --enabled false
+uv run ableton-cli transport punch get
+uv run ableton-cli transport punch set --in true --out true
+uv run ableton-cli transport metronome get
+uv run ableton-cli transport metronome set true
+uv run ableton-cli transport signature get
+uv run ableton-cli transport signature set 7/8
+uv run ableton-cli transport launch-quantization get
+uv run ableton-cli transport launch-quantization set 1-bar
+uv run ableton-cli transport capture-midi
 ```
+
+`transport loop` is the Arrangement loop, at least 1 beat long and inside the song length; punch
+in and out act at its start and end. `metronome get` also returns `count_in_bars`, which Live
+lets scripts read but not change. `capture-midi` fails with `INVALID_ARGUMENT` when Live has
+nothing to capture.
 
 ### Arrangement
 
 ```bash
 uv run ableton-cli arrangement record start
 uv run ableton-cli arrangement record stop
+uv run ableton-cli arrangement locator list
+uv run ableton-cli arrangement locator add 32 --name Drop
+uv run ableton-cli arrangement locator rename Chorus --name Drop
+uv run ableton-cli arrangement locator jump --index 0
+uv run ableton-cli arrangement locator jump --next
+uv run ableton-cli arrangement locator delete --index 0
 uv run ableton-cli arrangement clip create 0 --start 8 --length 4
 uv run ableton-cli arrangement clip create 0 --start 8 --length 4 --notes-json '[{"pitch":60,"start_time":0.0,"duration":0.5,"velocity":100,"mute":false}]'
 uv run ableton-cli arrangement clip create 1 --start 16 --length 8 --audio-path /tmp/loop.wav
@@ -118,6 +141,14 @@ uv run ableton-cli arrangement clip transpose set 0 0 --semitones -1
 uv run ableton-cli arrangement clip file replace 0 0 --audio-path /tmp/replacement.wav
 uv run ableton-cli arrangement from-session --scenes "0:24,1:48"
 ```
+
+Locators are indexed in time order, so indexes shift when one is added or deleted.
+- `add` and `delete` need the transport stopped, and put the playhead back afterwards.
+- Live snaps a new locator to the Arrangement grid, which depends on the zoom level. Read the real
+  position from `result.locator.time`; `warnings` then holds `locator_snapped_to_grid`.
+- `add` fails with `INVALID_ARGUMENT` when it would land on an existing locator, or past the song
+  end. A locator can't be moved: delete it and add a new one.
+- During playback, `jump` returns `queued: true` and Live jumps at the launch quantization.
 
 To chop a slice out of an audio file, create the clip, then `loop set` the slice range
 (the arrangement clip length follows the loop), then `marker set` the same range. Live
@@ -722,8 +753,24 @@ uv run ableton-cli --output json ping
 - `transport_position_get` -> `uv run ableton-cli --output json transport position get`
 - `transport_position_set` -> `uv run ableton-cli --output json transport position set <beats>`
 - `transport_rewind` -> `uv run ableton-cli --output json transport rewind`
+- `transport_loop_get` -> `uv run ableton-cli --output json transport loop get`
+- `transport_loop_set` -> `uv run ableton-cli --output json transport loop set --start <beats> --end <beats> --enabled true`
+- `transport_punch_get` -> `uv run ableton-cli --output json transport punch get`
+- `transport_punch_set` -> `uv run ableton-cli --output json transport punch set --in true --out true`
+- `transport_metronome_get` -> `uv run ableton-cli --output json transport metronome get`
+- `transport_metronome_set` -> `uv run ableton-cli --output json transport metronome set <true-or-false>`
+- `transport_signature_get` -> `uv run ableton-cli --output json transport signature get`
+- `transport_signature_set` -> `uv run ableton-cli --output json transport signature set <numerator/denominator>`
+- `transport_launch_quantization_get` -> `uv run ableton-cli --output json transport launch-quantization get`
+- `transport_launch_quantization_set` -> `uv run ableton-cli --output json transport launch-quantization set <value>`
+- `transport_capture_midi` -> `uv run ableton-cli --output json transport capture-midi`
 - `arrangement_record_start` -> `uv run ableton-cli --output json arrangement record start`
 - `arrangement_record_stop` -> `uv run ableton-cli --output json arrangement record stop`
+- `locators_list` -> `uv run ableton-cli --output json arrangement locator list`
+- `locator_add` -> `uv run ableton-cli --output json arrangement locator add <beats> --name <name>`
+- `locator_rename` -> `uv run ableton-cli --output json arrangement locator rename <new-name> --index <locator>`
+- `locator_delete` -> `uv run ableton-cli --output json arrangement locator delete --index <locator>`
+- `locator_jump` -> `uv run ableton-cli --output json arrangement locator jump --index <locator>`
 - `list_tracks` -> `uv run ableton-cli --output json tracks list`
 - `create_midi_track` -> `uv run ableton-cli --output json tracks create midi [--index <index>]`
 - `create_audio_track` -> `uv run ableton-cli --output json tracks create audio [--index <index>]`

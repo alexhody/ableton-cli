@@ -13,6 +13,7 @@ from .command_backend_handlers_device_racks import DEVICE_RACKS_HANDLERS
 from .command_backend_handlers_devices import DEVICE_HANDLERS
 from .command_backend_handlers_envelopes import ENVELOPE_HANDLERS
 from .command_backend_handlers_song_transport import SONG_TRANSPORT_HANDLERS
+from .command_backend_handlers_timeline import TIMELINE_HANDLERS
 from .command_backend_handlers_tracks_clips import TRACKS_CLIPS_HANDLERS
 
 Handler = Callable[[CommandBackend, dict[str, Any]], dict[str, Any]]
@@ -41,6 +42,7 @@ def _build_handlers() -> dict[str, Handler]:
         "ping": _handle_ping,
     }
     handlers.update(SONG_TRANSPORT_HANDLERS)
+    handlers.update(TIMELINE_HANDLERS)
     handlers.update(TRACKS_CLIPS_HANDLERS)
     handlers.update(ARRANGEMENT_HANDLERS)
     handlers.update(BROWSER_HANDLERS)

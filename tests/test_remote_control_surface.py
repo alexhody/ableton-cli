@@ -435,15 +435,15 @@ def test_a_retry_while_the_original_is_pending_waits_for_it_instead_of_running_a
 def test_a_retry_of_a_pending_command_that_fails_replays_the_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from remote_script.AbletonCliRemote.command_backend import CommandError
-
     surface = _make_surface(monkeypatch)
     dispatched = _pending_dispatch(monkeypatch, {"value": True}, fail=True)
 
     original = _run_keyed(surface, "transport_play", "key-1")
     retry = _run_keyed(surface, "transport_play", "key-1")
-    with pytest.raises(CommandError) as original_error:
+    # The server reports only CommandExecutionError with its own code.
+    with pytest.raises(CommandExecutionError) as original_error:
         original.resolve()
+    assert original_error.value.code == "INVALID_ARGUMENT"
     assert original_error.value.message == "no transport"
     with pytest.raises(CommandExecutionError) as exc_info:
         retry.resolve()

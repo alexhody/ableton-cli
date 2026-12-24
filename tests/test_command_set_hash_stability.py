@@ -11,12 +11,12 @@ from __future__ import annotations
 #: So this constant is deliberately hard-coded rather than recomputed. Pure
 #: refactors must leave it untouched. Only edit it together with an intentional,
 #: documented change to the set of remote commands.
-EXPECTED_COMMAND_SET_HASH = "6e412d8e4ceb524312ac9163a7f87fa7dcc62ee6146cf0bb783a0802991173bf"
+EXPECTED_COMMAND_SET_HASH = "806c6f11a689ad2f28716d6e5f7e215b30ff069097b68a33d654197662ddf867"
 
 #: Size of the remote command set the hash is computed over. Pinned separately
 #: so an accidental add+drop that happens to collide is still caught, and so a
 #: failure message tells you which direction the set moved.
-EXPECTED_REMOTE_COMMAND_COUNT = 176
+EXPECTED_REMOTE_COMMAND_COUNT = 192
 
 
 def test_command_set_hash_is_unchanged() -> None:

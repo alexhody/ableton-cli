@@ -220,6 +220,7 @@ class AbletonCliRemoteSurface(_ControlSurface):
             self._remember_response(key, _CachedResponse(error=error))
             raise _execution_error(error) from exc
         if isinstance(result, PendingResult):
+            result.translate_errors(lambda exc: _execution_error(_as_command_error(exc)))
             if key is not None:
                 # Cached once the server resolves it, a tick or more later.
                 self._in_flight[key] = result
@@ -245,13 +246,12 @@ class AbletonCliRemoteSurface(_ControlSurface):
         def replay() -> dict[str, Any]:
             try:
                 resolved = original.resolve()
-            except Exception as exc:  # noqa: BLE001
-                error = _as_command_error(exc)
+            except CommandExecutionError as exc:
                 raise CommandExecutionError(
-                    code=error.code,
-                    message=error.message,
-                    hint=error.hint,
-                    details={**(error.details or {}), IDEMPOTENT_REPLAY_FIELD: True},
+                    code=exc.code,
+                    message=exc.message,
+                    hint=exc.hint,
+                    details={**(exc.details or {}), IDEMPOTENT_REPLAY_FIELD: True},
                 ) from exc
             return {**resolved, IDEMPOTENT_REPLAY_FIELD: True}
 

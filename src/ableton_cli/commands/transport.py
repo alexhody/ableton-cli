@@ -8,9 +8,10 @@ import typer
 from ..command_specs import TRANSPORT_COMMAND_SPECS
 from ..errors import AppError, ErrorCode, ExitCode
 from ..runtime import execute_command, get_client
-from ._client_command_runner import CommandSpec
+from ._client_command_runner import ClientCommandSpec, CommandSpec
 from ._client_command_runner import run_client_command as run_client_command_shared
 from ._client_command_runner import run_client_command_spec as run_client_command_spec_shared
+from ._transport_settings_commands import register_commands as register_settings_commands
 from ._validation import require_non_negative_float
 
 transport_app = typer.Typer(help="Transport control commands", no_args_is_help=True)
@@ -128,7 +129,7 @@ def run_client_command(
 def run_client_command_spec(
     ctx: typer.Context,
     *,
-    spec: TransportCommandSpec,
+    spec: ClientCommandSpec,
     args: dict[str, object],
     method_kwargs: dict[str, object] | Callable[[], dict[str, object]] | None = None,
 ) -> None:
@@ -250,6 +251,11 @@ def transport_rewind(ctx: typer.Context) -> None:
 
 transport_app.add_typer(tempo_app, name="tempo")
 transport_app.add_typer(position_app, name="position")
+register_settings_commands(
+    transport_app,
+    specs=_TRANSPORT_SPEC_BY_NAME,
+    run_client_command_spec=run_client_command_spec,
+)
 
 
 def register(app: typer.Typer) -> None:
