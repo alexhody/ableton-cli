@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from typing import Any, Protocol
 
 from ..config import Settings
@@ -32,7 +33,12 @@ class _TransportBackend:
         *,
         idempotency_key: str | None = None,
     ) -> dict[str, Any]:
-        meta: dict[str, Any] = {"request_timeout_ms": self._settings.timeout_ms}
+        # The Remote Script counts the timeout from sent_at, so a request that
+        # waited unread while Live was blocked does not run after we gave up.
+        meta: dict[str, Any] = {
+            "request_timeout_ms": self._settings.timeout_ms,
+            "sent_at": time.time(),
+        }
         if self._settings.auth_token is not None:
             meta["auth_token"] = self._settings.auth_token
         request = make_request(

@@ -5,6 +5,7 @@ from typing import Any
 
 from ..command_backend import CommandError
 from .base import _invalid_argument, _not_supported_by_live_api
+from .clip_gain import displayed_gain_db, set_clip_gain_db
 
 
 def _sample_duration_seconds(clip_obj: Any) -> float | None:
@@ -354,7 +355,11 @@ class LiveBackendTracksClipsMixin:
             "end_marker": self._ctx._safe_float(self._safe_clip_attr(clip_obj, "end_marker")),
             "warping": bool(self._safe_clip_attr(clip_obj, "warping", False)),
             "warp_mode": self._safe_clip_attr(clip_obj, "warp_mode"),
-            "gain_db": self._safe_clip_attr(clip_obj, "_ableton_cli_gain_db"),
+            "gain_db": (
+                displayed_gain_db(clip_obj)
+                if self._safe_clip_attr(clip_obj, "gain_display_string") is not None
+                else None
+            ),
             "pitch_coarse": self._safe_clip_attr(clip_obj, "pitch_coarse"),
         }
         if clip is not None:
@@ -644,14 +649,7 @@ class LiveBackendTracksClipsMixin:
 
     def clip_gain_set(self, track: int, clip: int, db: float) -> dict[str, Any]:
         clip_obj = self._require_session_audio_clip(track, clip, action="updating clip gain")
-        if not hasattr(clip_obj, "gain"):
-            raise _not_supported_by_live_api(
-                message="Clip gain API is not available in Live API",
-                hint="Use a Live version exposing clip.gain.",
-            )
-        clip_obj.gain = math.pow(10.0, float(db) / 20.0)
-        clip_obj._ableton_cli_gain_db = float(db)  # noqa: SLF001
-        return {"track": track, "clip": clip, "gain_db": float(db), "gain": float(clip_obj.gain)}
+        return {"track": track, "clip": clip, **set_clip_gain_db(clip_obj, db)}
 
     def clip_transpose_set(self, track: int, clip: int, semitones: int) -> dict[str, Any]:
         clip_obj = self._require_session_audio_clip(track, clip, action="updating clip transpose")

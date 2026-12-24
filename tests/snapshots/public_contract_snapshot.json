@@ -25249,7 +25249,8 @@
         "example": true
       },
       "meta": {
-        "request_timeout_ms": 15000
+        "request_timeout_ms": 15000,
+        "sent_at": 1735689600.0
       },
       "name": "example_command",
       "protocol_version": 3,

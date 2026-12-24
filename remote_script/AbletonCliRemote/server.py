@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import select
 import socket
 import time
@@ -221,6 +222,22 @@ def _parse_request_timeout_ms(meta: dict[str, Any]) -> int:
     return timeout_ms
 
 
+def _parse_sent_at(meta: dict[str, Any]) -> float | None:
+    if "sent_at" not in meta:
+        return None
+    sent_at = meta["sent_at"]
+    if (
+        isinstance(sent_at, bool)
+        or not isinstance(sent_at, (int, float))
+        or not math.isfinite(sent_at)
+    ):
+        raise _invalid_request(
+            message=f"sent_at must be a finite number, got {sent_at!r}",
+            hint="Provide sent_at as Unix time in seconds in request meta.",
+        )
+    return float(sent_at)
+
+
 def _timeout_error(timeout_ms: int, *, may_have_executed: bool) -> CommandExecutionError:
     return CommandExecutionError(
         code=RemoteErrorCode.TIMEOUT.value,
@@ -313,6 +330,7 @@ class AbletonCommandServer:
         *,
         max_pending_requests: int = DEFAULT_MAX_PENDING_REQUESTS,
         clock: Callable[[], float] = time.monotonic,
+        wall_clock: Callable[[], float] = time.time,
     ) -> None:
         self._host = host
         self._port = port
@@ -321,6 +339,7 @@ class AbletonCommandServer:
         self._event_unsubscriber = event_unsubscriber
         self._max_pending = max_pending_requests
         self._clock = clock
+        self._wall_clock = wall_clock
         self._listener: socket.socket | None = None
         self._connections: dict[socket.socket, _Connection] = {}
         self._pending: deque[_PendingLine] = deque()
@@ -632,16 +651,21 @@ class AbletonCommandServer:
                 response, subscription = self._subscribe(request_id, args, meta)
             else:
                 timeout_ms = _parse_request_timeout_ms(meta)
-                result = self._run_command(name, args, meta, received_at, timeout_ms)
+                request_deadline = (
+                    self._waiting_since(_parse_sent_at(meta), received_at) + timeout_ms / 1000
+                )
+                result = self._run_command(name, args, meta, request_deadline, timeout_ms)
                 if isinstance(result, PendingResult):
-                    if not result.ready():
+                    # One that is already late is parked too: _answer_parked
+                    # finishes its work and reports the timeout.
+                    if not result.ready() or self._clock() >= request_deadline:
                         return (
                             True,
                             _ParkedRequest(
                                 request_id=request_id,
                                 pending=result,
                                 settle_deadline=self._clock() + result.timeout_s,
-                                request_deadline=received_at + timeout_ms / 1000,
+                                request_deadline=request_deadline,
                                 timeout_ms=timeout_ms,
                             ),
                             None,
@@ -666,12 +690,22 @@ class AbletonCommandServer:
 
         return True, response, subscription
 
+    def _waiting_since(self, sent_at: float | None, received_at: float) -> float:
+        """When the request's timeout started, on this server's clock.
+
+        A blocked main thread leaves requests unread in the socket, so
+        ``received_at`` can be long after the client sent one and gave up on it.
+        """
+        if sent_at is None:
+            return received_at
+        return min(received_at, self._clock() - (self._wall_clock() - sent_at))
+
     def _run_command(
         self,
         name: str,
         args: dict[str, Any],
         meta: dict[str, Any],
-        received_at: float,
+        deadline: float,
         timeout_ms: int,
     ) -> dict[str, Any] | PendingResult:
         """Run a command unless its deadline passed while it waited for its turn.
@@ -680,7 +714,6 @@ class AbletonCommandServer:
         client is told TIMEOUT with ``may_have_executed: true``; the executor
         has already recorded the outcome for an idempotent retry.
         """
-        deadline = received_at + timeout_ms / 1000
         if self._clock() >= deadline:
             raise _timeout_error(timeout_ms, may_have_executed=False)
         try:
@@ -689,7 +722,7 @@ class AbletonCommandServer:
             if self._clock() >= deadline:
                 raise _timeout_error(timeout_ms, may_have_executed=True) from None
             raise
-        if self._clock() >= deadline:
+        if self._clock() >= deadline and not isinstance(result, PendingResult):
             raise _timeout_error(timeout_ms, may_have_executed=True)
         return result
 

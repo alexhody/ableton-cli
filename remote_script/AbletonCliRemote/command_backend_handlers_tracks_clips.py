@@ -10,6 +10,7 @@ from .command_backend_validators import (
     _as_float,
     _as_int,
     _as_str,
+    _clip_gain_db,
     _clip_length,
     _clip_notes_filter,
     _clip_quantize_grid,
@@ -236,7 +237,7 @@ def _handle_clip_warp_marker_remove(
 def _handle_clip_gain_set(backend: CommandBackend, args: dict[str, Any]) -> dict[str, Any]:
     track = _track_index("track", args.get("track"))
     clip = _track_index("clip", args.get("clip"))
-    db = float(args.get("db"))
+    db = _clip_gain_db(args.get("db"))
     return backend.clip_gain_set(track, clip, db)
 
 

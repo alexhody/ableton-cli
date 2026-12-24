@@ -5,6 +5,7 @@ from typing import Any
 
 from ..command_backend_validators import _is_absolute_filesystem_path
 from .base import _invalid_argument, _not_supported_by_live_api
+from .clip_gain import set_clip_gain_db
 
 
 class LiveBackendScenesArrangementMixin:
@@ -714,14 +715,7 @@ class LiveBackendScenesArrangementMixin:
         clip = self._ctx.services.tracks_clips._require_audio_clip(
             self._arrangement_clip_at(track, index), action="updating clip gain"
         )
-        if not hasattr(clip, "gain"):
-            raise _not_supported_by_live_api(
-                message="Arrangement clip gain API is not available in Live API",
-                hint="Use a Live version exposing clip.gain.",
-            )
-        clip.gain = math.pow(10.0, float(db) / 20.0)
-        clip._ableton_cli_gain_db = float(db)  # noqa: SLF001
-        return {"track": track, "index": index, "gain_db": float(db), "gain": float(clip.gain)}
+        return {"track": track, "index": index, **set_clip_gain_db(clip, db)}
 
     def arrangement_clip_transpose_set(
         self,
