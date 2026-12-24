@@ -62,12 +62,12 @@ No checkout needed:
 
 ```bash
 uv tool install "git+https://github.com/alexhody/ableton-cli"
-# or pin a release tag:
+# or pin a release tag, v0.6.0 or later (v0.5.0 is the original project, without this fork's fixes):
 uv tool install "git+https://github.com/alexhody/ableton-cli@vX.Y.Z"
 ```
 
 This puts `ableton-cli` on your `PATH`. Release tags and prebuilt artifacts are on the
-GitHub Releases page.
+[Releases page](https://github.com/alexhody/ableton-cli/releases).
 
 ### Option B: run from source
 
@@ -298,6 +298,14 @@ ableton-cli session capture-tracks --track-index 0 --track-index 9 --start 304 -
 > [!WARNING]
 > In an unsaved Set, recordings go into Live's temporary project, which Live deletes when it
 > closes without saving. Pass `--copy-to DIR` to keep them.
+
+After `session capture`, the take plays over the arrangement on the next play. To return to the
+arrangement (Live's **Back to Arrangement** button):
+
+```bash
+ableton-cli session stop-all-clips
+ableton-cli lom set song.back_to_arranger false
+```
 
 ### Browser: find first, then load
 
@@ -783,9 +791,9 @@ items don't expose the file path that `replace_sample` needs. Use
 ### Commands that are not implemented
 
 A few commands are part of the published surface but have nothing behind them, either
-because Live's API lacks the primitive (creating return or group tracks, sidechain routing)
-or because the work happens outside this CLI (stem separation, browser target discovery).
-They fail explicitly instead of returning a plan nobody runs:
+because Live's API lacks the primitive (creating group tracks) or because the work needs
+something the command does not have (browser targets, the tracks to sidechain, a stem
+separation engine). They fail explicitly instead of returning a plan nobody runs:
 
 - `remix setup-sound`, `remix mix-macro`, `remix setup-mix`, `remix setup-returns`,
   `remix setup-sidechain`, `remix device-chain apply`
