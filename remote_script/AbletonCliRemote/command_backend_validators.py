@@ -5,9 +5,11 @@ from typing import Any
 
 from .command_backend_contract import (
     MAX_BPM,
+    MAX_CLIP_GAIN_DB,
     MAX_PANNING,
     MAX_VOLUME,
     MIN_BPM,
+    MIN_CLIP_GAIN_DB,
     MIN_PANNING,
     MIN_VOLUME,
     NOTE_PITCH_MAX,
@@ -138,7 +140,7 @@ def _bounded_float(
     hint: str,
 ) -> float:
     parsed = _as_float(name, value)
-    if parsed < minimum or parsed > maximum:
+    if not minimum <= parsed <= maximum:  # also rejects NaN
         raise _invalid_argument(
             message=f"{name} must be between {minimum} and {maximum}",
             hint=hint,
@@ -163,6 +165,16 @@ def _volume(value: Any) -> float:
         minimum=MIN_VOLUME,
         maximum=MAX_VOLUME,
         hint="Use a normalized volume value in [0.0, 1.0].",
+    )
+
+
+def _clip_gain_db(value: Any) -> float:
+    return _bounded_float(
+        name="db",
+        value=value,
+        minimum=MIN_CLIP_GAIN_DB,
+        maximum=MAX_CLIP_GAIN_DB,
+        hint="Use a clip gain in dB like -3. To silence a clip, use 'clip active set'.",
     )
 
 

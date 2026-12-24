@@ -66,6 +66,18 @@ def test_client_socket_deadline_outlives_the_advertised_request_timeout(monkeypa
     assert client.transport.socket_timeout_s > settings.timeout_ms / 1000
 
 
+def test_client_stamps_each_request_with_its_send_time(monkeypatch) -> None:
+    client = AbletonClient(_settings())
+    requests = _capture_requests(monkeypatch, client)
+    now = iter([1000.0, 1020.5])
+    monkeypatch.setattr("ableton_cli.client.backends.time.time", lambda: next(now))
+
+    client.song_info()
+    client.song_info()
+
+    assert [request["meta"]["sent_at"] for request in requests] == [1000.0, 1020.5]
+
+
 def test_client_does_not_retry_read_command_on_timeout(monkeypatch) -> None:
     client = AbletonClient(_settings())
     requests: list[dict[str, Any]] = []

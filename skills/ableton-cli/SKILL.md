@@ -418,6 +418,9 @@ uv run ableton-cli clip file replace 0 0 --audio-path /tmp/replacement.wav
 uv run ableton-cli clip file path get 0 0
 ```
 
+`clip gain set` and `arrangement clip gain set` take `--db` from -40 to 24, as Live displays it (0 is
+the file's own level), and return the gain Live then shows. To silence a clip, use `clip active set`.
+
 Audio-only clip commands: `clip gain set`, `clip transpose set`, `clip warp get|set`,
 `clip warp-marker ...`, `clip file path get`, and `arrangement clip gain set|transpose set`
 fail with `INVALID_ARGUMENT` ("clip must be an audio clip") on a MIDI clip. To transpose MIDI,
@@ -744,7 +747,7 @@ uv run ableton-cli --output json ping
       "host": "127.0.0.1",
       "port": 8765,
       "protocol_version": 3,
-      "remote_script_version": "0.6.0",
+      "remote_script_version": "0.6.1",
       "rtt_ms": 2.31
     },
   "error": null

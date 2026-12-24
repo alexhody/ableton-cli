@@ -8,6 +8,7 @@ from .command_backend_validators import (
     _absolute_path_or_none,
     _as_bool,
     _as_int,
+    _clip_gain_db,
     _clip_length,
     _clip_notes_filter,
     _invalid_argument,
@@ -226,7 +227,7 @@ def _handle_arrangement_clip_gain_set(
 ) -> dict[str, Any]:
     track = _track_index("track", args.get("track"))
     index = _track_index("index", args.get("index"))
-    db = float(args.get("db"))
+    db = _clip_gain_db(args.get("db"))
     return backend.arrangement_clip_gain_set(track, index, db)
 
 

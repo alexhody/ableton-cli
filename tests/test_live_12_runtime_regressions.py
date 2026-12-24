@@ -472,26 +472,132 @@ def test_audio_only_clip_props_on_midi_clip_are_invalid_argument(
     assert "audio clip" in exc_info.value.message
 
 
-def test_audio_clip_gain_and_transpose_still_apply() -> None:
+class _LiveAudioClip(_Clip):
+    """An audio clip whose ``gain`` is a 0-1 control, with the dB values Live 12.4 displays."""
+
+    _DISPLAYED = {
+        0.0: "-inf dB",
+        0.05: "-39.2 dB",
+        0.1: "-30.6 dB",
+        0.2: "-16.4 dB",
+        0.26: "-9.80 dB",
+        0.3: "-6.20 dB",
+        0.36: "-2.00 dB",
+        0.4: "0.00 dB",
+        0.45: "2.00 dB",
+        0.55: "6.00 dB",
+        0.75: "14.0 dB",
+        1.0: "24.0 dB",
+    }
+
+    def __init__(self, gain: float = 0.4) -> None:
+        super().__init__(length=4.0, is_audio_clip=True, is_midi_clip=False, file_path="/a.wav")
+        self.pitch_coarse = 0
+        self._gain = gain
+
+    @property
+    def gain(self) -> float:
+        return self._gain
+
+    @gain.setter
+    def gain(self, value: float) -> None:
+        if not 0.0 <= value <= 1.0:
+            raise RuntimeError("Gain is out of range")
+        self._gain = value
+
+    @property
+    def gain_display_string(self) -> str:
+        return next(
+            (text for gain, text in self._DISPLAYED.items() if abs(gain - self._gain) < 1e-3),
+            "99.0 dB",
+        )
+
+
+def _backend_with_audio_clips(session_clip: Any, arrangement_clip: Any) -> LiveBackend:
     surface = _SurfaceStub()
     track = surface.song().tracks[1]
-    session_clip = _Clip(length=4.0, is_audio_clip=True, is_midi_clip=False, file_path="/a.wav")
-    arrangement_clip = _Clip(length=4.0, is_audio_clip=True, is_midi_clip=False, file_path="/a.wav")
-    for clip in (session_clip, arrangement_clip):
-        clip.gain = 1.0
-        clip.pitch_coarse = 0
     track.clip_slots[0].clip = session_clip
     track.arrangement_clips = [arrangement_clip]
-    backend = LiveBackend(surface)
+    return LiveBackend(surface)
 
-    backend.clip_gain_set(1, 0, 0.0)
+
+@pytest.mark.parametrize(
+    ("db", "control"),
+    [
+        (24.0, 1.0),
+        (14.0, 0.75),
+        (6.0, 0.55),
+        (0.0, 0.4),
+        (-2.0, 0.36),
+        (-6.2, 0.3),
+        (-9.8, 0.26),
+        (-16.4, 0.2),
+        (-30.6, 0.1),
+        (-39.2, 0.05),
+    ],
+)
+def test_clip_gain_set_reaches_the_requested_db(db: float, control: float) -> None:
+    session_clip, arrangement_clip = _LiveAudioClip(), _LiveAudioClip()
+    backend = _backend_with_audio_clips(session_clip, arrangement_clip)
+
+    session = dispatch_command(backend, "clip_gain_set", {"track": 1, "clip": 0, "db": db})
+    arrangement = dispatch_command(
+        backend, "arrangement_clip_gain_set", {"track": 1, "index": 0, "db": db}
+    )
+
+    for clip, result in ((session_clip, session), (arrangement_clip, arrangement)):
+        assert clip.gain == pytest.approx(control, abs=1e-3)
+        assert result["gain"] == clip.gain
+        assert result["gain_db"] == pytest.approx(db)
+
+
+@pytest.mark.parametrize("db", [24.1, -40.1, float("nan")])
+@pytest.mark.parametrize(
+    ("command", "target"),
+    [("clip_gain_set", {"clip": 0}), ("arrangement_clip_gain_set", {"index": 0})],
+)
+def test_clip_gain_outside_the_range_is_rejected(
+    command: str, target: dict[str, Any], db: float
+) -> None:
+    clip = _LiveAudioClip()
+    backend = _backend_with_audio_clips(clip, clip)
+
+    with pytest.raises(CommandError) as exc_info:
+        dispatch_command(backend, command, {"track": 1, **target, "db": db})
+
+    assert exc_info.value.code == "INVALID_ARGUMENT"
+    assert clip.gain == 0.4
+
+
+def test_clip_gain_that_live_displays_differently_is_undone_and_fails() -> None:
+    clip = _LiveAudioClip(gain=0.3)
+    backend = _backend_with_audio_clips(clip, clip)
+
+    with pytest.raises(CommandError) as exc_info:
+        backend.clip_gain_set(1, 0, 3.3)  # the fake displays 99 dB for this one
+
+    assert exc_info.value.code == "INTERNAL_ERROR"
+    assert exc_info.value.details == {"requested_db": 3.3, "displayed_db": 99.0}
+    assert clip.gain == 0.3
+
+
+@pytest.mark.parametrize(("gain", "gain_db"), [(0.3, -6.2), (0.4, 0.0), (0.0, None)])
+def test_clip_props_report_the_gain_live_displays(gain: float, gain_db: float | None) -> None:
+    clip = _LiveAudioClip(gain=gain)
+    backend = _backend_with_audio_clips(clip, clip)
+
+    assert backend.clip_props_get(1, 0)["gain_db"] == gain_db
+    assert backend.arrangement_clip_props_get(1, 0)["gain_db"] == gain_db
+
+
+def test_audio_clip_transpose_still_applies() -> None:
+    session_clip, arrangement_clip = _LiveAudioClip(), _LiveAudioClip()
+    backend = _backend_with_audio_clips(session_clip, arrangement_clip)
+
     backend.clip_transpose_set(1, 0, 3)
-    backend.arrangement_clip_gain_set(1, 0, 0.0)
     backend.arrangement_clip_transpose_set(1, 0, -5)
 
-    assert session_clip.gain == pytest.approx(1.0)
     assert session_clip.pitch_coarse == 3
-    assert arrangement_clip.gain == pytest.approx(1.0)
     assert arrangement_clip.pitch_coarse == -5
 
 

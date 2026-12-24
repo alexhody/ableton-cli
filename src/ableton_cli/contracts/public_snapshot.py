@@ -15,7 +15,7 @@ def build_public_contract_snapshot() -> dict[str, Any]:
         name="example_command",
         args={"example": True},
         protocol_version=3,
-        meta={"request_timeout_ms": 15000},
+        meta={"request_timeout_ms": 15000, "sent_at": 1735689600.0},
     ).to_dict()
     protocol_request["request_id"] = "<request-id>"
 

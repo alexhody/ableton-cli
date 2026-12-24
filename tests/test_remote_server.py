@@ -341,6 +341,100 @@ def test_request_whose_deadline_passed_while_waiting_never_runs() -> None:
     assert timed_out["details"] == {"request_timeout_ms": 100, "may_have_executed": False}
 
 
+def test_request_its_client_gave_up_on_while_live_was_blocked_never_runs() -> None:
+    wall = _Clock()
+    calls: list[str] = []
+    server = _server(lambda name, args, meta: calls.append(name) or {}, wall_clock=wall)
+    server.start()
+    try:
+        meta = {"request_timeout_ms": 15000, "sent_at": wall.now}
+        abandoned = _connect_and_send(
+            server.server_address[1], _request_line("first", "tracks_delete", meta)
+        )
+        abandoned.close()  # the client reported a timeout and exited
+        wall.now += 20.0  # Live's main thread was blocked; nothing was read meanwhile
+        retry = _connect_and_send(
+            server.server_address[1],
+            _request_line("retry", "tracks_delete", {**meta, "sent_at": wall.now}),
+        )
+        _settle()
+        server.poll()
+        assert _read_response(retry)["ok"] is True
+        retry.close()
+    finally:
+        server.stop()
+
+    assert calls == ["tracks_delete"]
+
+
+def test_request_that_waited_past_its_deadline_unread_reports_it_never_ran() -> None:
+    wall = _Clock()
+    calls: list[str] = []
+    server = _server(lambda name, args, meta: calls.append(name) or {}, wall_clock=wall)
+    server.start()
+    try:
+        sock = _connect_and_send(
+            server.server_address[1],
+            _request_line("r", meta={"request_timeout_ms": 1000, "sent_at": wall.now}),
+        )
+        wall.now += 1.5
+        _settle()
+        server.poll()
+        error = _read_response(sock)["error"]
+        sock.close()
+    finally:
+        server.stop()
+
+    assert calls == []
+    assert error["code"] == "TIMEOUT"
+    assert error["details"] == {"request_timeout_ms": 1000, "may_have_executed": False}
+
+
+def test_sent_at_ahead_of_the_server_clock_does_not_extend_the_deadline() -> None:
+    clock, wall = _Clock(), _Clock()
+
+    def _executor(name: str, args: dict[str, Any], meta: dict[str, Any]) -> dict[str, Any]:
+        clock.now += 1.0
+        return {}
+
+    server = _server(_executor, clock=clock, wall_clock=wall)
+    server.start()
+    try:
+        sock = _connect_and_send(
+            server.server_address[1],
+            _request_line("r", meta={"request_timeout_ms": 500, "sent_at": wall.now + 60.0}),
+        )
+        _settle()
+        server.poll()
+        error = _read_response(sock)["error"]
+        sock.close()
+    finally:
+        server.stop()
+
+    assert error["code"] == "TIMEOUT"
+    assert error["details"]["may_have_executed"] is True
+
+
+@pytest.mark.parametrize("raw_sent_at", ["now", True, None, float("nan"), float("inf")])
+def test_invalid_sent_at_is_rejected(raw_sent_at: object) -> None:
+    calls: list[str] = []
+    server = _server(lambda name, args, meta: calls.append(name) or {})
+    server.start()
+    try:
+        sock = _connect_and_send(
+            server.server_address[1], _request_line("r", meta={"sent_at": raw_sent_at})
+        )
+        _settle()
+        server.poll()
+        error = _read_response(sock)["error"]
+        sock.close()
+    finally:
+        server.stop()
+
+    assert calls == []
+    assert error["code"] == "INVALID_ARGUMENT"
+
+
 @pytest.mark.parametrize("fails", [False, True])
 def test_command_that_overruns_its_deadline_reports_may_have_executed(fails: bool) -> None:
     clock = _Clock()
@@ -520,6 +614,35 @@ def test_pending_result_past_the_request_timeout_reports_may_have_executed() -> 
     finally:
         server.stop()
 
+    assert error["code"] == "TIMEOUT"
+    assert error["details"] == {"request_timeout_ms": 100, "may_have_executed": True}
+
+
+def test_pending_result_started_past_the_request_timeout_is_still_finished() -> None:
+    clock, finished = _Clock(), []
+
+    def _executor(name: str, args: dict[str, Any], meta: dict[str, Any]) -> PendingResult:
+        clock.now += 0.5  # starting it outlasted the deadline
+        return PendingResult(
+            ready=lambda: True, result=lambda: finished.append(name) or {}, timeout_s=1.0
+        )
+
+    server = _server(_executor, clock=clock)
+    server.start()
+    try:
+        sock = _connect_and_send(
+            server.server_address[1],
+            _request_line("add", "locator_add", {"request_timeout_ms": 100}),
+        )
+        _settle()
+        server.poll()
+        server.poll()
+        error = _read_response(sock)["error"]
+        sock.close()
+    finally:
+        server.stop()
+
+    assert finished == ["locator_add"]
     assert error["code"] == "TIMEOUT"
     assert error["details"] == {"request_timeout_ms": 100, "may_have_executed": True}
 

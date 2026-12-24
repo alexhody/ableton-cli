@@ -174,7 +174,7 @@ def _register_gain_set(gain_app: typer.Typer, run_client_command_spec: CommandRu
         ctx: typer.Context,
         track: Annotated[int, typer.Argument(help="Track index")],
         index: Annotated[int, typer.Argument(help="Arrangement clip index")],
-        db: Annotated[float, typer.Option("--db")],
+        db: Annotated[float, typer.Option("--db", help="Gain in dB, from -40 to 24")],
     ) -> None:
         run_client_command_spec(
             ctx,

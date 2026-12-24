@@ -632,6 +632,7 @@ change the host, port, or `auth_token`.
   "args": {},
   "meta": {
     "request_timeout_ms": 15000,
+    "sent_at": 1735689600.0,
     "idempotency_key": "0f1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e"
   },
   "request_id": "8c9f9b0c1a9d4dc2abdf2d53f3a19be9",
@@ -640,6 +641,10 @@ change the host, port, or `auth_token`.
 ```
 
 - `request_id` is new on every send. It never identifies a retry.
+- `meta.sent_at` is optional: the Unix time, in seconds, when the request was sent. The
+  timeout counts from it, so a request that waited while Live was busy does not run after
+  its sender gave up. Without it, the timeout counts from when Live reads the request. If
+  the CLI runs on another computer, keep both clocks in sync.
 - `meta.idempotency_key` is optional (up to 128 characters) and is what makes a resend safe.
   The Remote Script keeps the responses of the last 256 completed keys. A request that
   repeats a completed key is **not executed again**: the stored response comes back with
