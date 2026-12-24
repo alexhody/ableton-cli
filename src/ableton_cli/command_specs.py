@@ -82,6 +82,99 @@ TRANSPORT_COMMAND_SPECS: tuple[TransportSurfaceSpec, ...] = (
         action_command="uv run ableton-cli --output json transport rewind",
         capability="Rewind transport playhead to beat 0.",
     ),
+    TransportSurfaceSpec(
+        command_name="transport loop get",
+        client_method="transport_loop_get",
+        remote_command="transport_loop_get",
+        action_name="transport_loop_get",
+        action_command="uv run ableton-cli --output json transport loop get",
+        capability="Read the Arrangement loop region and switch.",
+    ),
+    TransportSurfaceSpec(
+        command_name="transport loop set",
+        client_method="transport_loop_set",
+        remote_command="transport_loop_set",
+        action_name="transport_loop_set",
+        action_command=(
+            "uv run ableton-cli --output json transport loop set "
+            "--start <beats> --end <beats> --enabled true"
+        ),
+        capability="Move the Arrangement loop or turn it on or off.",
+    ),
+    TransportSurfaceSpec(
+        command_name="transport punch get",
+        client_method="transport_punch_get",
+        remote_command="transport_punch_get",
+        action_name="transport_punch_get",
+        action_command="uv run ableton-cli --output json transport punch get",
+        capability="Read the punch-in and punch-out switches.",
+    ),
+    TransportSurfaceSpec(
+        command_name="transport punch set",
+        client_method="transport_punch_set",
+        remote_command="transport_punch_set",
+        action_name="transport_punch_set",
+        action_command="uv run ableton-cli --output json transport punch set --in true --out true",
+        capability="Turn punch-in or punch-out on or off.",
+    ),
+    TransportSurfaceSpec(
+        command_name="transport metronome get",
+        client_method="transport_metronome_get",
+        remote_command="transport_metronome_get",
+        action_name="transport_metronome_get",
+        action_command="uv run ableton-cli --output json transport metronome get",
+        capability="Read the metronome switch and the count-in length.",
+    ),
+    TransportSurfaceSpec(
+        command_name="transport metronome set",
+        client_method="transport_metronome_set",
+        remote_command="transport_metronome_set",
+        action_name="transport_metronome_set",
+        action_command="uv run ableton-cli --output json transport metronome set <true-or-false>",
+        capability="Turn the metronome on or off.",
+    ),
+    TransportSurfaceSpec(
+        command_name="transport signature get",
+        client_method="transport_signature_get",
+        remote_command="transport_signature_get",
+        action_name="transport_signature_get",
+        action_command="uv run ableton-cli --output json transport signature get",
+        capability="Read the time signature.",
+    ),
+    TransportSurfaceSpec(
+        command_name="transport signature set",
+        client_method="transport_signature_set",
+        remote_command="transport_signature_set",
+        action_name="transport_signature_set",
+        action_command=(
+            "uv run ableton-cli --output json transport signature set <numerator/denominator>"
+        ),
+        capability="Set the time signature.",
+    ),
+    TransportSurfaceSpec(
+        command_name="transport launch-quantization get",
+        client_method="transport_launch_quantization_get",
+        remote_command="transport_launch_quantization_get",
+        action_name="transport_launch_quantization_get",
+        action_command="uv run ableton-cli --output json transport launch-quantization get",
+        capability="Read the global launch quantization.",
+    ),
+    TransportSurfaceSpec(
+        command_name="transport launch-quantization set",
+        client_method="transport_launch_quantization_set",
+        remote_command="transport_launch_quantization_set",
+        action_name="transport_launch_quantization_set",
+        action_command="uv run ableton-cli --output json transport launch-quantization set <value>",
+        capability="Set the global launch quantization.",
+    ),
+    TransportSurfaceSpec(
+        command_name="transport capture-midi",
+        client_method="transport_capture_midi",
+        remote_command="transport_capture_midi",
+        action_name="transport_capture_midi",
+        action_command="uv run ableton-cli --output json transport capture-midi",
+        capability="Turn just-played MIDI into a clip.",
+    ),
 )
 
 

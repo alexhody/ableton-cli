@@ -102,6 +102,19 @@ def require_float_in_range(
     return value
 
 
+def require_bool_option(name: str, value: str, *, option: bool = True) -> bool:
+    normalized = value.strip().lower()
+    if normalized in {"true", "1", "yes", "on"}:
+        return True
+    if normalized in {"false", "0", "no", "off"}:
+        return False
+    flag = f"--{name} " if option else ""
+    raise invalid_argument(
+        message=f"{name} must be true or false, got {value!r}",
+        hint=f"Pass {flag}true or {flag}false.",
+    )
+
+
 def require_optional_track_index(track: int | None) -> int | None:
     if track is None:
         return None

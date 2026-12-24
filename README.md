@@ -135,6 +135,12 @@ ableton-cli transport tempo set 128
 ableton-cli transport position get
 ableton-cli transport position set 32
 ableton-cli transport rewind
+ableton-cli transport loop set --start 32 --end 64 --enabled true
+ableton-cli transport punch set --in true --out true
+ableton-cli transport metronome set true
+ableton-cli transport signature set 7/8
+ableton-cli transport launch-quantization set 1-bar
+ableton-cli transport capture-midi
 ```
 
 **Where playback starts.** `transport play` (and `transport toggle` when it starts playback)
@@ -260,6 +266,8 @@ ableton-cli arrangement clip notes get 0 0 --start-time 0.0 --end-time 4.0 --pit
 ableton-cli arrangement clip notes import-browser 0 0 sounds/Bass\ Loop.alc --mode replace --import-length --import-groove
 ableton-cli arrangement clip delete 0 --start 0 --end 16
 ableton-cli arrangement from-session --scenes "0:24,1:48"
+ableton-cli arrangement locator add 32 --name Drop
+ableton-cli arrangement locator jump --next
 ```
 
 **Slice a loop onto a Drum Rack.** `clip cut-to-drum-rack` puts one slice on each pad and

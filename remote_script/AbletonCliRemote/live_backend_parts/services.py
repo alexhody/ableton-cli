@@ -29,6 +29,7 @@ from .song_transport import (
     LiveBackendSongSessionMixin,
     LiveBackendTransportMixerMixin,
 )
+from .timeline import LiveBackendLocatorsMixin, LiveBackendTransportSettingsMixin
 from .tracks_clips import LiveBackendTracksClipsMixin
 from .tracks_clips_cut_to_drum_rack import LiveBackendTracksCutToDrumRackMixin
 
@@ -38,6 +39,7 @@ class SongTransportService(
     LiveBackendSongSessionMixin,
     LiveBackendSongScaleMixin,
     LiveBackendTransportMixerMixin,
+    LiveBackendTransportSettingsMixin,
 ):
     """Song/session state, transport, mixer, tracks, returns and master."""
 
@@ -58,7 +60,11 @@ class ClipEnvelopesService(LiveBackendService, LiveBackendClipEnvelopesMixin):
     """Clip automation envelopes."""
 
 
-class ScenesArrangementService(LiveBackendService, LiveBackendScenesArrangementMixin):
+class ScenesArrangementService(
+    LiveBackendService,
+    LiveBackendScenesArrangementMixin,
+    LiveBackendLocatorsMixin,
+):
     """Scenes plus everything on the arrangement timeline."""
 
 

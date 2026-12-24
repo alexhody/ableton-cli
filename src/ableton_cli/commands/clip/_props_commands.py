@@ -7,8 +7,8 @@ import typer
 
 from .._client_command_runner import CommandSpec
 from .._validation import (
-    invalid_argument,
     require_absolute_path,
+    require_bool_option,
     require_non_negative_float,
     require_track_index,
 )
@@ -49,18 +49,6 @@ CommandRunner = Callable[..., None]
 
 def _clip_index(value: int) -> int:
     return require_track_index(value, hint="Use a valid clip slot index.")
-
-
-def _bool_option(name: str, value: str) -> bool:
-    normalized = value.strip().lower()
-    if normalized in {"true", "1", "yes", "on"}:
-        return True
-    if normalized in {"false", "0", "no", "off"}:
-        return False
-    raise invalid_argument(
-        message=f"{name} must be true or false, got {value!r}",
-        hint=f"Pass --{name} true or --{name} false.",
-    )
 
 
 def _track_clip_kwargs(track: int, clip: int) -> dict[str, int]:
@@ -104,7 +92,7 @@ def _register_loop_set(loop_app: typer.Typer, run_client_command_spec: CommandRu
                 "clip": _clip_index(clip),
                 "start": valid_start,
                 "end": valid_end,
-                "enabled": _bool_option("enabled", enabled),
+                "enabled": require_bool_option("enabled", enabled),
             }
 
         run_client_command_spec(
@@ -181,7 +169,7 @@ def _register_warp_set(warp_app: typer.Typer, run_client_command_spec: CommandRu
             method_kwargs=lambda: {
                 "track": require_track_index(track),
                 "clip": _clip_index(clip),
-                "enabled": _bool_option("enabled", enabled),
+                "enabled": require_bool_option("enabled", enabled),
                 "mode": mode,
             },
         )

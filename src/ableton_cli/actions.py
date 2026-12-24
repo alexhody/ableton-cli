@@ -94,6 +94,34 @@ STABLE_ACTION_MAPPINGS: tuple[StableActionMapping, ...] = (
         capability="Stop arrangement recording when supported by Live API.",
     ),
     StableActionMapping(
+        action="locators_list",
+        command="uv run ableton-cli --output json arrangement locator list",
+        capability="List Arrangement locators in time order.",
+    ),
+    StableActionMapping(
+        action="locator_add",
+        command="uv run ableton-cli --output json arrangement locator add <beats> --name <name>",
+        capability="Add an Arrangement locator, reporting where Live placed it.",
+    ),
+    StableActionMapping(
+        action="locator_rename",
+        command=(
+            "uv run ableton-cli --output json arrangement locator rename <new-name> "
+            "--index <locator>"
+        ),
+        capability="Rename one Arrangement locator.",
+    ),
+    StableActionMapping(
+        action="locator_delete",
+        command="uv run ableton-cli --output json arrangement locator delete --index <locator>",
+        capability="Delete one Arrangement locator.",
+    ),
+    StableActionMapping(
+        action="locator_jump",
+        command="uv run ableton-cli --output json arrangement locator jump --index <locator>",
+        capability="Move the playhead to an Arrangement locator.",
+    ),
+    StableActionMapping(
         action="list_tracks",
         command="uv run ableton-cli --output json tracks list",
         capability="List all tracks and their basic properties.",

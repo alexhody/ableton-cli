@@ -348,6 +348,21 @@ class _AbletonClientGeneratedMixin:
             "list_synth_parameters", {"track_ref": track_ref, "device_ref": device_ref}
         )
 
+    def locator_add(self, time: float, name: str | None) -> dict[str, Any]:
+        return self._call("locator_add", {"time": time, "name": name})
+
+    def locator_delete(self, locator_ref: RefPayload) -> dict[str, Any]:
+        return self._call("locator_delete", {"locator_ref": locator_ref})
+
+    def locator_jump(self, locator_ref: RefPayload) -> dict[str, Any]:
+        return self._call("locator_jump", {"locator_ref": locator_ref})
+
+    def locator_rename(self, locator_ref: RefPayload, name: str) -> dict[str, Any]:
+        return self._call("locator_rename", {"locator_ref": locator_ref, "name": name})
+
+    def locators_list(self) -> dict[str, Any]:
+        return self._call("locators_list")
+
     def master_devices_list(self) -> dict[str, Any]:
         return self._call("master_devices_list")
 
@@ -654,6 +669,29 @@ class _AbletonClientGeneratedMixin:
     def tracks_list(self) -> dict[str, Any]:
         return self._call("tracks_list")
 
+    def transport_capture_midi(self) -> dict[str, Any]:
+        return self._call("transport_capture_midi")
+
+    def transport_launch_quantization_get(self) -> dict[str, Any]:
+        return self._call("transport_launch_quantization_get")
+
+    def transport_launch_quantization_set(self, value: str) -> dict[str, Any]:
+        return self._call("transport_launch_quantization_set", {"value": value})
+
+    def transport_loop_get(self) -> dict[str, Any]:
+        return self._call("transport_loop_get")
+
+    def transport_loop_set(
+        self, start: float | None, end: float | None, enabled: bool | None
+    ) -> dict[str, Any]:
+        return self._call("transport_loop_set", {"start": start, "end": end, "enabled": enabled})
+
+    def transport_metronome_get(self) -> dict[str, Any]:
+        return self._call("transport_metronome_get")
+
+    def transport_metronome_set(self, value: bool) -> dict[str, Any]:
+        return self._call("transport_metronome_set", {"value": value})
+
     def transport_play(self) -> dict[str, object]:
         return self._call("transport_play")
 
@@ -663,8 +701,22 @@ class _AbletonClientGeneratedMixin:
     def transport_position_set(self, beats: float) -> dict[str, object]:
         return self._call("transport_position_set", {"beats": beats})
 
+    def transport_punch_get(self) -> dict[str, Any]:
+        return self._call("transport_punch_get")
+
+    def transport_punch_set(self, punch_in: bool | None, punch_out: bool | None) -> dict[str, Any]:
+        return self._call("transport_punch_set", {"punch_in": punch_in, "punch_out": punch_out})
+
     def transport_rewind(self) -> dict[str, object]:
         return self._call("transport_rewind")
+
+    def transport_signature_get(self) -> dict[str, Any]:
+        return self._call("transport_signature_get")
+
+    def transport_signature_set(self, numerator: int, denominator: int) -> dict[str, Any]:
+        return self._call(
+            "transport_signature_set", {"numerator": numerator, "denominator": denominator}
+        )
 
     def transport_stop(self) -> dict[str, object]:
         return self._call("transport_stop")

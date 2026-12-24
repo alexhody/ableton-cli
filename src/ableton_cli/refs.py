@@ -99,21 +99,39 @@ def _require_non_empty(name: str, value: str) -> str:
     return stripped
 
 
-def _select_one(kind: str, selectors: list[RefPayload]) -> RefPayload:
+def _select_one(
+    kind: str, selectors: list[RefPayload], *, options: str | None = None
+) -> RefPayload:
     if len(selectors) != 1:
+        if options is None:
+            options = (
+                f"--{kind}-index, --{kind}-name, --selected-{kind}, --{kind}-query, or --{kind}-ref"
+            )
         raise _invalid_argument(
             message=f"Exactly one {kind} selector must be provided",
-            hint=(
-                f"Choose exactly one of --{kind}-index, --{kind}-name, "
-                f"--selected-{kind}, --{kind}-query, or --{kind}-ref."
-            )
-            if kind != "parameter"
-            else (
-                "Choose exactly one of --parameter-index, --parameter-name, "
-                "--parameter-query, --parameter-key, or --parameter-ref."
-            ),
+            hint=f"Choose exactly one of {options}.",
         )
     return selectors[0]
+
+
+def build_locator_ref(
+    *, index: int | None, name: str | None, next_: bool = False, previous: bool = False
+) -> RefPayload:
+    """Select a locator. Only ``arrangement locator jump`` offers the relative modes."""
+    selectors: list[RefPayload] = []
+    if index is not None:
+        selectors.append({"mode": "index", "index": _require_non_negative("index", index)})
+    if name is not None:
+        selectors.append({"mode": "name", "name": _require_non_empty("name", name)})
+    if next_:
+        selectors.append({"mode": "next"})
+    if previous:
+        selectors.append({"mode": "previous"})
+    return _select_one(
+        "locator",
+        selectors,
+        options="--index or --name ('arrangement locator jump' also takes --next or --previous)",
+    )
 
 
 def _track_selectors(
@@ -267,4 +285,11 @@ def build_parameter_ref(
                 "stable_ref": _require_non_empty("parameter_ref", parameter_ref),
             }
         )
-    return _select_one("parameter", selectors)
+    return _select_one(
+        "parameter",
+        selectors,
+        options=(
+            "--parameter-index, --parameter-name, --parameter-query, "
+            "--parameter-key, or --parameter-ref"
+        ),
+    )
