@@ -8,7 +8,7 @@ from .note_fields import NOTE_FIELD_SPECS
 from .pending import PendingResult
 
 PROTOCOL_VERSION = 3
-REMOTE_SCRIPT_VERSION = "0.6.1"
+REMOTE_SCRIPT_VERSION = "0.6.2"
 MIN_BPM = 20.0
 MAX_BPM = 999.0
 # Live's clip gain curve is only known down to here; see live_backend_parts/clip_gain.py.

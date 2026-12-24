@@ -506,6 +506,8 @@ to select exact `uri` or `path` values from the active Live browser catalog befo
   `--target-track-mode existing` or `new`, the clip goes into the selected scene's slot instead.
 - Loading a `.alc` switches Live to Session view, because Live ignores the load otherwise.
 - `--import-length` copies the source clip's loop and markers, not just its length.
+- Live's scale follows the clip that is open in Clip View, so a loaded clip can change what
+  `song scale get` returns. Setting the scale while that clip is open changes the clip's scale too.
 
 ### Batch
 
@@ -754,7 +756,7 @@ uv run ableton-cli --output json ping
       "host": "127.0.0.1",
       "port": 8765,
       "protocol_version": 3,
-      "remote_script_version": "0.6.1",
+      "remote_script_version": "0.6.2",
       "rtt_ms": 2.31
     },
   "error": null
