@@ -8,7 +8,7 @@ from .note_fields import NOTE_FIELD_SPECS
 from .pending import PendingResult
 
 PROTOCOL_VERSION = 3
-REMOTE_SCRIPT_VERSION = "0.6.3"
+REMOTE_SCRIPT_VERSION = "0.6.4"
 MIN_BPM = 20.0
 MAX_BPM = 999.0
 # Live's clip gain curve is only known down to here; see live_backend_parts/clip_gain.py.
@@ -479,7 +479,7 @@ class _TracksClipsBackend(Protocol):
         length: float,
         audio_path: str | None,
         notes: list[dict[str, Any]] | None,
-    ) -> dict[str, Any]: ...
+    ) -> dict[str, Any] | PendingResult: ...
 
     def arrangement_clip_list(self, track: int | None) -> dict[str, Any]: ...
 
@@ -583,7 +583,9 @@ class _TracksClipsBackend(Protocol):
         audio_path: str,
     ) -> dict[str, Any]: ...
 
-    def arrangement_from_session(self, scenes: list[dict[str, Any]]) -> dict[str, Any]: ...
+    def arrangement_from_session(
+        self, scenes: list[dict[str, Any]]
+    ) -> dict[str, Any] | PendingResult: ...
 
     def tracks_delete(self, track: int) -> dict[str, Any]: ...
 

@@ -4,8 +4,10 @@ import math
 from typing import Any
 
 from ..command_backend_validators import _is_absolute_filesystem_path
+from ..pending import PendingResult
 from .base import _invalid_argument, _not_supported_by_live_api
 from .clip_gain import set_clip_gain_db
+from .playhead import PlayheadKeeper
 
 
 class LiveBackendScenesArrangementMixin:
@@ -215,6 +217,22 @@ class LiveBackendScenesArrangementMixin:
         length: float,
         audio_path: str | None,
         notes: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any] | PendingResult:
+        playhead = PlayheadKeeper(self._ctx._song())
+        return playhead.run(
+            lambda: self._add_arrangement_clip(
+                playhead, track, start_time, length, audio_path, notes
+            )
+        )
+
+    def _add_arrangement_clip(
+        self,
+        playhead: PlayheadKeeper,
+        track: int,
+        start_time: float,
+        length: float,
+        audio_path: str | None,
+        notes: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         self._focus_arranger_view()
         target_track = self._ctx._track_at(track)
@@ -236,6 +254,7 @@ class LiveBackendScenesArrangementMixin:
                     hint="Use a Live version exposing track.create_midi_clip.",
                 )
             create_midi_clip(normalized_start_time, normalized_length)
+            playhead.clip_added(normalized_start_time)
             notes_added: int | None = None
             if notes is not None:
                 created_clip = self._arrangement_clips(track)[
@@ -278,6 +297,7 @@ class LiveBackendScenesArrangementMixin:
                     hint="Use a Live version exposing track.create_audio_clip.",
                 )
             create_audio_clip(normalized_audio_path, normalized_start_time)
+            playhead.clip_added(normalized_start_time)
             created_index = self._created_arrangement_clip_index(track, normalized_start_time)
             self._set_arrangement_audio_clip_span(
                 self._arrangement_clips(track)[created_index],
@@ -811,12 +831,14 @@ class LiveBackendScenesArrangementMixin:
     def _arrangement_from_session_add_midi_clip(
         self,
         *,
+        playhead: PlayheadKeeper,
         track_index: int,
         arrangement_cursor: float,
         duration_beats: float,
         source_clip: Any,
     ) -> tuple[int, int]:
-        self.arrangement_clip_create(
+        self._add_arrangement_clip(
+            playhead,
             track=track_index,
             start_time=arrangement_cursor,
             length=duration_beats,
@@ -865,6 +887,7 @@ class LiveBackendScenesArrangementMixin:
     def _arrangement_from_session_add_audio_clips(
         self,
         *,
+        playhead: PlayheadKeeper,
         track_index: int,
         arrangement_cursor: float,
         duration_beats: float,
@@ -874,7 +897,8 @@ class LiveBackendScenesArrangementMixin:
         placed = 0.0
         audio_created = 0
         while placed < duration_beats:
-            self.arrangement_clip_create(
+            self._add_arrangement_clip(
+                playhead,
                 track=track_index,
                 start_time=arrangement_cursor + placed,
                 length=source_length,
@@ -906,7 +930,15 @@ class LiveBackendScenesArrangementMixin:
             "created_count": created_count,
         }
 
-    def arrangement_from_session(self, scenes: list[dict[str, Any]]) -> dict[str, Any]:
+    def arrangement_from_session(
+        self, scenes: list[dict[str, Any]]
+    ) -> dict[str, Any] | PendingResult:
+        playhead = PlayheadKeeper(self._ctx._song())
+        return playhead.run(lambda: self._add_clips_from_session(playhead, scenes))
+
+    def _add_clips_from_session(
+        self, playhead: PlayheadKeeper, scenes: list[dict[str, Any]]
+    ) -> dict[str, Any]:
         song = self._ctx._song()
         arrangement_cursor = 0.0
         scene_payloads: list[dict[str, Any]] = []
@@ -927,6 +959,7 @@ class LiveBackendScenesArrangementMixin:
 
                 if bool(getattr(source_clip, "is_midi_clip", False)):
                     created, added_count = self._arrangement_from_session_add_midi_clip(
+                        playhead=playhead,
                         track_index=track_index,
                         arrangement_cursor=arrangement_cursor,
                         duration_beats=duration_beats,
@@ -938,6 +971,7 @@ class LiveBackendScenesArrangementMixin:
 
                 if bool(getattr(source_clip, "is_audio_clip", False)):
                     audio_created += self._arrangement_from_session_add_audio_clips(
+                        playhead=playhead,
                         track_index=track_index,
                         arrangement_cursor=arrangement_cursor,
                         duration_beats=duration_beats,

@@ -3487,7 +3487,9 @@ def test_live_backend_arrangement_clip_create_midi_focuses_arranger_view() -> No
     surface = _SurfaceStub()
     backend = LiveBackend(surface)
 
-    result = backend.arrangement_clip_create(track=0, start_time=8.0, length=4.0, audio_path=None)
+    result = _settled(
+        backend.arrangement_clip_create(track=0, start_time=8.0, length=4.0, audio_path=None)
+    )
 
     assert result == {
         "track": 0,
@@ -3508,11 +3510,13 @@ def test_live_backend_arrangement_clip_create_audio_uses_absolute_audio_path(
     surface = _SurfaceStub()
     backend = LiveBackend(surface)
 
-    result = backend.arrangement_clip_create(
-        track=1,
-        start_time=16.0,
-        length=8.0,
-        audio_path=audio_path,
+    result = _settled(
+        backend.arrangement_clip_create(
+            track=1,
+            start_time=16.0,
+            length=8.0,
+            audio_path=audio_path,
+        )
     )
 
     assert result == {
@@ -3535,8 +3539,10 @@ def test_live_backend_arrangement_clip_create_audio_sets_span_through_loop_end(
     surface = _SurfaceStub()
     backend = LiveBackend(surface)
 
-    result = backend.arrangement_clip_create(
-        track=1, start_time=0.0, length=length, audio_path="/tmp/loop.wav"
+    result = _settled(
+        backend.arrangement_clip_create(
+            track=1, start_time=0.0, length=length, audio_path="/tmp/loop.wav"
+        )
     )
 
     props = backend.arrangement_clip_props_get(track=1, index=0)
@@ -3551,8 +3557,10 @@ def test_live_backend_arrangement_clip_create_audio_fails_when_live_keeps_the_sp
     backend = LiveBackend(surface)
 
     with pytest.raises(CommandError) as exc_info:
-        backend.arrangement_clip_create(
-            track=1, start_time=0.0, length=4.0, audio_path="/tmp/loop.wav"
+        _settled(
+            backend.arrangement_clip_create(
+                track=1, start_time=0.0, length=4.0, audio_path="/tmp/loop.wav"
+            )
         )
 
     assert exc_info.value.code == "INVALID_ARGUMENT"
@@ -3697,12 +3705,14 @@ def test_live_backend_arrangement_clip_list_requires_arrangement_clips_api() -> 
 def test_live_backend_arrangement_clip_create_midi_accepts_notes_payload() -> None:
     backend = LiveBackend(_SurfaceStub())
 
-    created = backend.arrangement_clip_create(
-        track=0,
-        start_time=0.0,
-        length=4.0,
-        audio_path=None,
-        notes=[_note()],
+    created = _settled(
+        backend.arrangement_clip_create(
+            track=0,
+            start_time=0.0,
+            length=4.0,
+            audio_path=None,
+            notes=[_note()],
+        )
     )
     notes = backend.arrangement_clip_notes_get(
         track=0,
@@ -3844,12 +3854,14 @@ def test_live_backend_arrangement_clip_create_accepts_tuple_container() -> None:
     surface.song().tracks[0] = _TupleArrangementTrack(surface.song().tracks[0])
     backend = LiveBackend(surface)
 
-    created = backend.arrangement_clip_create(
-        track=0,
-        start_time=0.0,
-        length=4.0,
-        audio_path=None,
-        notes=[_note()],
+    created = _settled(
+        backend.arrangement_clip_create(
+            track=0,
+            start_time=0.0,
+            length=4.0,
+            audio_path=None,
+            notes=[_note()],
+        )
     )
     notes = backend.arrangement_clip_notes_get(
         track=0,
