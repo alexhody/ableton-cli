@@ -363,6 +363,18 @@ class _AbletonClientGeneratedMixin:
     def locators_list(self) -> dict[str, Any]:
         return self._call("locators_list")
 
+    def lom_call(self, path: str, args: list[Any]) -> dict[str, Any]:
+        return self._call("lom_call", {"path": path, "args": args})
+
+    def lom_describe(self, path: str) -> dict[str, Any]:
+        return self._call("lom_describe", {"path": path})
+
+    def lom_get(self, path: str) -> dict[str, Any]:
+        return self._call("lom_get", {"path": path})
+
+    def lom_set(self, path: str, value: Any) -> dict[str, Any]:
+        return self._call("lom_set", {"path": path, "value": value})
+
     def master_devices_list(self) -> dict[str, Any]:
         return self._call("master_devices_list")
 

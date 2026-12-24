@@ -12,6 +12,7 @@ from ..command_backend import (
     details_with_reason,
 )
 from ..device_families import DEVICE_FAMILIES, DeviceFamily
+from ..source_fingerprint import LOADED_SOURCE_FINGERPRINT
 
 # A flat device index (top-level device on a track), or a chain-nested path:
 # (top_device_index, chain_index, device_index, [chain_index, device_index, ...])
@@ -905,6 +906,7 @@ class LiveBackendContext:
         return {
             "protocol_version": PROTOCOL_VERSION,
             "remote_script_version": REMOTE_SCRIPT_VERSION,
+            "source_fingerprint": LOADED_SOURCE_FINGERPRINT,
             "api_support": self._live_api_support(),
         }
 

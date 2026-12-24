@@ -268,6 +268,7 @@ def _register_ping_command(app: typer.Typer) -> None:
                 "port": runtime.settings.port,
                 "protocol_version": result.get("protocol_version"),
                 "remote_script_version": result.get("remote_script_version"),
+                "source_fingerprint": result.get("source_fingerprint"),
                 "supported_commands": result.get("supported_commands"),
                 "command_set_hash": result.get("command_set_hash"),
                 "api_support": result.get("api_support"),

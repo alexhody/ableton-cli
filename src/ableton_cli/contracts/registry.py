@@ -460,6 +460,7 @@ _DETAILED_CONTRACTS: dict[str, dict[str, dict[str, Any]]] = {
                 "port": {"type": "integer"},
                 "protocol_version": {"type": ["integer", "null"]},
                 "remote_script_version": {"type": ["string", "null"]},
+                "source_fingerprint": {"type": ["string", "null"]},
                 "supported_commands": {
                     "type": ["array", "null"],
                     "items": {"type": "string"},

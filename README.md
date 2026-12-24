@@ -42,6 +42,7 @@ on macOS. Both projects are released under the [MIT License](LICENSE).
 - **Recording:** capture tracks from the session to audio files.
 - **Offline Live Sets:** inspect, lint, and diff `.als` files, and write arrangement automation, without Live running.
 - **Automation:** JSON output, batch files, a streaming mode, retries, and safety flags such as `--read-only`.
+- **Anything else in Live's API:** read, set, or call it by path with `ableton-cli lom`.
 - **AI agents:** install a ready-made skill for Claude Code or Cursor.
 - **Plugins:** add command groups from separate packages.
 
@@ -323,6 +324,24 @@ ableton-cli --timeout-ms 15000 --output json wait-ready
 ableton-cli --timeout-ms 15000 --output json doctor
 ableton-cli --timeout-ms 15000 --output json tracks list
 ```
+
+### Anything else in Live's API
+
+When no command covers something, `lom` (Live Object Model) reaches it by path. A path starts
+at `song` or `app`, and list indexes start at 0:
+
+```bash
+ableton-cli lom describe song.tracks.0
+ableton-cli lom get song.tracks.0.color_index
+ableton-cli lom set song.tracks.0.color_index 12
+ableton-cli lom set song.view.selected_track '{"$path": "song.tracks.1"}'
+ableton-cli lom call song.create_scene --args-json '[-1]'
+```
+
+`describe` lists an object's properties and functions with Live's own documentation. Values are
+JSON; `lom set ... --string` takes plain text. `lom call` can do anything Live's API can,
+including delete, so it counts as destructive for `--require-confirmation`. Prefer the specific
+commands where they exist: they check their input and know Live's quirks.
 
 ### Audio analysis and remix mastering
 
@@ -890,6 +909,10 @@ running in Live comes from a different release than the CLI. Run
 the Control Surface again. Use `--protocol-version <n>` or
 `ableton-cli config set protocol_version <n>` only to talk to a Remote Script you pinned on
 purpose.
+
+**`doctor` warns about `remote_script_source`.** Live loads the Remote Script only when it
+starts, so after an update it keeps running the old code. The hint says whether to restart Live
+or to reinstall first.
 
 **`AbletonCliRemote` isn't in the Control Surface list.**
 

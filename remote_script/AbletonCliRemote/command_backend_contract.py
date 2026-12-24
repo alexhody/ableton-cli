@@ -804,6 +804,16 @@ class _DeviceControlBackend(Protocol):
     ) -> dict[str, Any]: ...
 
 
+class _LomBackend(Protocol):
+    def lom_get(self, path: str) -> dict[str, Any]: ...
+
+    def lom_describe(self, path: str) -> dict[str, Any]: ...
+
+    def lom_set(self, path: str, value: Any) -> PendingResult: ...
+
+    def lom_call(self, path: str, args: list[Any]) -> dict[str, Any]: ...
+
+
 class CommandBackend(
     _SongTransportBackend,
     _TimelineBackend,
@@ -813,6 +823,7 @@ class CommandBackend(
     _DevicesBackend,
     _DeviceRacksBackend,
     _DeviceControlBackend,
+    _LomBackend,
     Protocol,
 ):
     def resolve_track_ref(self, track_ref: dict[str, Any]) -> int: ...

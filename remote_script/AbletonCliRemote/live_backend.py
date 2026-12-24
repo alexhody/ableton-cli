@@ -3,7 +3,7 @@
 ``LiveBackend`` used to inherit from eighteen mixins, so every helper and
 every command lived in one namespace and mixins depended on each other
 implicitly through ``self``. It now owns a shared
-:class:`LiveBackendContext` and eight domain services composed over it
+:class:`LiveBackendContext` and nine domain services composed over it
 (``backend.services.browser``, ``backend.services.clip_notes``, ...).
 
 Command handlers still call a flat method surface

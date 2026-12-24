@@ -37,6 +37,8 @@ To verify that the latest Remote Script is active, run `uv run ableton-cli --out
 - `result.remote_script_version` is the expected version
 - `result.supported_commands` includes the newly added command names
 
+`doctor` warns in `remote_script_source` when Live still runs older code than the installed files.
+
 ### Song / Session
 
 ```bash
@@ -604,6 +606,30 @@ uv run ableton-cli effect utility set 0.75 --track-index 0 --device-index 0 --pa
 uv run ableton-cli effect utility observe --track-index 0 --device-index 0
 ```
 
+### Generic Live API access
+
+Use `lom` only when no other command does the job. Paths start at `song` or `app`; list indexes
+are 0-based.
+
+```bash
+uv run ableton-cli lom describe song.tracks.0
+uv run ableton-cli lom get song.tracks.0.color_index
+uv run ableton-cli lom set song.tracks.0.color_index 12
+uv run ableton-cli lom set song.tracks.0.name "Bass" --string
+uv run ableton-cli lom set song.view.selected_track '{"$path": "song.tracks.1"}'
+uv run ableton-cli lom call song.create_scene --args-json '[-1]'
+```
+
+- Run `lom describe` on the parent object first: it lists the property names, which of them are
+  writable, and each function's signature.
+- Values are JSON. Pass a Live object as `{"$path": "<path>"}`.
+- `lom set` returns the value Live then has. When it is not the requested one, `warnings` holds
+  `value_differs_from_requested`.
+- Lists return at most 500 items, with the full `count` and `truncated`.
+- `lom call` is destructive for `--require-confirmation`. Listener functions and undo functions
+  can't be called; use `song undo` and `song redo`.
+- Indexes shift when tracks, scenes or devices are added or deleted, so read them again first.
+
 ### Config / Completion
 
 ```bash
@@ -850,6 +876,10 @@ uv run ableton-cli --output json ping
 - `lint_live_set` -> `uv run ableton-cli --output json set lint --path <set.als>`
 - `diff_live_set` -> `uv run ableton-cli --output json set diff --from <a.als> --to <b.als>`
 - `write_live_set_automation` -> `uv run ableton-cli --output json set automation write --path <set.als> --out <new.als> --track-index <track> --target <target> --points-json '<json>'`
+- `lom_describe` -> `uv run ableton-cli --output json lom describe <path>`
+- `lom_get` -> `uv run ableton-cli --output json lom get <path>`
+- `lom_set` -> `uv run ableton-cli --output json lom set <path> '<json>'`
+- `lom_call` -> `uv run ableton-cli --output json lom call <path> --args-json '<json-array>'`
 - `execute_batch` -> `uv run ableton-cli --output json batch run (--steps-file <path> | --steps-json '<json>' | --steps-stdin) [--continue-on-error]`
 
 ## Examples

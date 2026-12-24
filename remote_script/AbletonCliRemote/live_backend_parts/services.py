@@ -1,4 +1,4 @@
-"""The eight backend domain services and the bundle that holds them.
+"""The nine backend domain services and the bundle that holds them.
 
 Each service groups the mixins for one cohesive domain and is constructed
 over the shared :class:`LiveBackendContext`. The per-file mixins remain the
@@ -22,6 +22,7 @@ from .clip_notes import LiveBackendClipNotesMixin
 from .device_control import LiveBackendDeviceControlMixin
 from .devices import LiveBackendDeviceSharedMixin, LiveBackendFamilyDevicesMixin
 from .devices_racks import LiveBackendDeviceRacksMixin
+from .lom import LiveBackendLomMixin
 from .scenes_arrangement import LiveBackendScenesArrangementMixin
 from .service import LiveBackendService
 from .song_transport import (
@@ -94,6 +95,10 @@ class BrowserService(
     """Live browser reads, search and loading."""
 
 
+class LomService(LiveBackendService, LiveBackendLomMixin):
+    """Generic access to Live's API by path."""
+
+
 @dataclass(frozen=True, slots=True)
 class BackendServices:
     """Every service, reachable by the name used in cross-service calls."""
@@ -106,6 +111,7 @@ class BackendServices:
     devices: DevicesService
     device_racks: DeviceRacksService
     browser: BrowserService
+    lom: LomService
 
     def all(self) -> tuple[LiveBackendService, ...]:
         return (
@@ -117,6 +123,7 @@ class BackendServices:
             self.devices,
             self.device_racks,
             self.browser,
+            self.lom,
         )
 
 
@@ -130,6 +137,7 @@ def build_services(context: LiveBackendContext) -> BackendServices:
         devices=DevicesService(context),
         device_racks=DeviceRacksService(context),
         browser=BrowserService(context),
+        lom=LomService(context),
     )
     context.bind_services(services)
     return services

@@ -635,6 +635,26 @@ STABLE_ACTION_MAPPINGS: tuple[StableActionMapping, ...] = (
         capability="Write one arrangement automation lane into a new Live Set file.",
     ),
     StableActionMapping(
+        action="lom_describe",
+        command="uv run ableton-cli --output json lom describe <path>",
+        capability="List the properties and functions of any Live API object.",
+    ),
+    StableActionMapping(
+        action="lom_get",
+        command="uv run ableton-cli --output json lom get <path>",
+        capability="Read any Live API property by path.",
+    ),
+    StableActionMapping(
+        action="lom_set",
+        command="uv run ableton-cli --output json lom set <path> '<json>'",
+        capability="Change any writable Live API property by path.",
+    ),
+    StableActionMapping(
+        action="lom_call",
+        command="uv run ableton-cli --output json lom call <path> --args-json '<json-array>'",
+        capability="Call any Live API function by path.",
+    ),
+    StableActionMapping(
         action="execute_batch",
         command=(
             "uv run ableton-cli --output json batch run (--steps-file <path> | --steps-"
