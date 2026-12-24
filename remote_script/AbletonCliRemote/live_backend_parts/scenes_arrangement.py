@@ -505,7 +505,7 @@ class LiveBackendScenesArrangementMixin:
             assert target_path is not None
             item = self._ctx.services.browser._resolve_browser_path(target_path)
 
-        if not self._ctx.services.browser._is_midi_clip_browser_item(item):
+        if not self._ctx.services.browser._is_live_clip_browser_item(item):
             raise _invalid_argument(
                 message=(
                     "arrangement clip notes import-browser supports only MIDI clip (.alc) items"

@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .events import EventBroker
+from .live_identity import same_live_object
 
 #: playing_position fires on every Live time change; do not forward faster.
 DEFAULT_POSITION_INTERVAL_S = 0.1
@@ -141,5 +142,7 @@ class LiveEventSource:
         if selected is None:
             return {"track_index": None, "name": None}
         tracks = list(getattr(song, "tracks", []))
-        index = next((i for i, track in enumerate(tracks) if track is selected), None)
+        index = next(
+            (i for i, track in enumerate(tracks) if same_live_object(track, selected)), None
+        )
         return {"track_index": index, "name": str(getattr(selected, "name", ""))}

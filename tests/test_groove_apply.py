@@ -106,6 +106,17 @@ def test_rejects_out_of_range_velocity_amount() -> None:
         apply_groove([_note(60, 0.0)], _swing_profile(), velocity_amount=-0.1)
 
 
+def test_notes_before_beat_zero_are_not_moved_onto_it() -> None:
+    profile = {
+        "grid": "1/16",
+        "slots": [{"position": 0.0, "timing_offset": -0.02, "velocity_scale": 1.0}],
+    }
+
+    result = apply_groove([_note(60, -1.5), _note(62, -0.01)], profile, timing_amount=1.0)
+
+    assert [note["start_time"] for note in result] == pytest.approx([-1.52, -0.03])
+
+
 def test_negative_timing_offset_clamps_first_note_to_zero() -> None:
     profile = {
         "grid": "1/16",

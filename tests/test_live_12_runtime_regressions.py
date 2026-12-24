@@ -148,8 +148,8 @@ def test_note_transforms_pass_the_live_note_vector() -> None:
 def _looped_note_backend() -> LiveBackend:
     """A clip looping beats 4-8, with notes before, inside and after that loop."""
     surface = _SurfaceStub()
-    clip = _Clip(length=4.0)  # Live's Clip.length is the loop's length
-    clip.loop_start = 4.0
+    clip = _Clip(length=8.0)
+    clip.loop_start = 4.0  # Live's Clip.length is the loop's length, now 4
     surface.song().tracks[0].clip_slots[0].clip = clip
     backend = LiveBackend(surface)
     backend.services.clip_notes._note_spec_factory = _FakeNoteSpec
@@ -189,6 +189,15 @@ def test_transform_keeps_notes_that_start_before_beat_zero_in_place() -> None:
     result = backend.clip_notes_transpose(0, 0, 1, None, None, None)
 
     assert result["changed_count"] == 4
+    assert [note["start_time"] for note in _notes(backend)] == [-2.0, 4.5, 7.0, 20.0]
+
+
+def test_notes_that_were_read_can_be_written_back() -> None:
+    backend = _looped_note_backend()
+    notes = [{k: v for k, v in note.items() if k != "note_id"} for note in _notes(backend)]
+
+    dispatch_command(backend, "replace_clip_notes", {"track": 0, "clip": 0, "notes": notes})
+
     assert [note["start_time"] for note in _notes(backend)] == [-2.0, 4.5, 7.0, 20.0]
 
 

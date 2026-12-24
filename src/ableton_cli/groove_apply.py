@@ -39,8 +39,10 @@ def apply_groove(
         slot = slots[slot_index]
 
         new_note = dict(note)
-        # A note pulled earlier than the clip start would be rejected by Live.
-        new_note["start_time"] = max(0.0, start + slot["timing_offset"] * timing_amount)
+        shifted = start + slot["timing_offset"] * timing_amount
+        # Keep a note on beat 0 from sliding before it, where it would be silent.
+        # Notes that already start before beat 0 are silent and stay there.
+        new_note["start_time"] = max(0.0, shifted) if start >= 0 else shifted
         if "velocity" in note:
             scale = 1.0 + (slot["velocity_scale"] - 1.0) * velocity_amount
             scaled = note["velocity"] * scale

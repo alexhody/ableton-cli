@@ -279,6 +279,11 @@ class _ArrangementClip(_ExtendedNoteMixin):
     is_midi_clip: bool
     file_path: str | None = None
     groove: _Groove | None = None
+    looping: bool = True
+    loop_start: float = 0.0
+    loop_end: float = 4.0
+    start_marker: float = 0.0
+    end_marker: float = 4.0
     _notes: list[_MidiNote] = field(default_factory=list)
     _next_note_id: int = 1
 
@@ -328,12 +333,13 @@ class _Clip(_ExtendedNoteMixin):
         file_path: str | None = None,
     ) -> None:
         self.name = name or "Clip"
-        self.length = float(length)
         self.is_audio_clip = bool(is_audio_clip)
         self.is_midi_clip = bool(is_midi_clip)
         self.start_marker = float(start_marker)
         self.end_marker = float(end_marker) if end_marker is not None else float(length)
         self.loop_start = 0.0
+        self.loop_end = float(length)
+        self.looping = True
         self.file_path = file_path
         self.is_playing = False
         self.is_recording = False
@@ -341,6 +347,11 @@ class _Clip(_ExtendedNoteMixin):
         self.groove: _Groove | None = None
         self._notes: list[_MidiNote] = []
         self._next_note_id = 1
+
+    @property
+    def length(self) -> float:
+        """Read-only in Live: it follows the loop."""
+        return self.loop_end - self.loop_start
 
     @property
     def notes(self) -> tuple[tuple[int, float, float, int, bool], ...]:
@@ -359,6 +370,8 @@ class _Clip(_ExtendedNoteMixin):
 class _ClipSlot:
     def __init__(self) -> None:
         self.clip: _Clip | None = None
+        #: Set by the owning track; None accepts any clip.
+        self.accepts_audio: bool | None = None
 
     @property
     def has_clip(self) -> bool:
@@ -373,6 +386,8 @@ class _ClipSlot:
         """Live copies the whole clip, replacing whatever the target slot holds."""
         if self.clip is None:
             raise RuntimeError("source slot is empty")
+        if target.accepts_audio is not None and target.accepts_audio != self.clip.is_audio_clip:
+            raise RuntimeError("Incompatible track types for clip duplication")
         target.clip = copy.deepcopy(self.clip)
 
     def fire(self) -> None:
@@ -421,6 +436,10 @@ class _Track:
     available_output_routing_types: list[str] = field(default_factory=lambda: ["Master"])
     available_output_routing_channels: list[str] = field(default_factory=lambda: ["1/2", "3/4"])
     arrangement_audio_clip_type: type[_ArrangementAudioClip] = _ArrangementAudioClip
+
+    def __post_init__(self) -> None:
+        for slot in self.clip_slots:
+            slot.accepts_audio = self.has_audio_input
 
     def create_midi_clip(self, start_time: float, length: float) -> None:
         normalized_start = float(start_time)
@@ -1642,24 +1661,6 @@ def test_live_backend_load_auto_mode_without_clip_slot_reports_created_track() -
     assert surface.song().tracks[2].clip_slots[0].has_clip is True
 
 
-def test_live_backend_load_midi_clip_into_audio_track_slot_is_rejected_before_loading() -> None:
-    surface = _SurfaceStub()
-    _force_alc_load_onto_new_track(surface)
-    backend = LiveBackend(surface)
-
-    with pytest.raises(CommandError) as exc_info:
-        backend.load_instrument_or_effect(
-            1,
-            uri=None,
-            path="sounds/Bass Loop.alc",
-            clip_slot=0,
-        )
-
-    assert exc_info.value.code == "INVALID_ARGUMENT"
-    assert "MIDI track" in exc_info.value.message
-    assert len(surface.song().tracks) == 2
-
-
 def test_live_backend_load_sample_into_audio_slot_fails_when_live_creates_no_clip() -> None:
     surface = _SurfaceStub()
     backend = LiveBackend(surface)
@@ -1972,7 +1973,9 @@ def test_live_backend_load_existing_mode_notes_mode_ignores_read_only_target_pro
     class _ReadOnlyImportTargetClip(_Clip):
         _blocked_attrs = {
             "name",
-            "length",
+            "looping",
+            "loop_start",
+            "loop_end",
             "groove",
             "groove_assignment",
         }

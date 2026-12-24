@@ -12,6 +12,7 @@ from ..command_backend import (
     details_with_reason,
 )
 from ..device_families import DEVICE_FAMILIES, DeviceFamily
+from ..live_identity import live_ptr, same_live_object, unwrap_live_object
 from ..source_fingerprint import LOADED_SOURCE_FINGERPRINT
 
 # A flat device index (top-level device on a track), or a chain-nested path:
@@ -89,25 +90,9 @@ class LiveBackendContext:
         if not hasattr(self, "_stable_ref_entries"):
             self._stable_ref_entries = {}
 
-    @staticmethod
-    def _unwrap_live_object(target: Any) -> Any:
-        return getattr(target, "_target", target)
-
-    @classmethod
-    def _live_ptr(cls, target: Any) -> int | None:
-        # Live hands out a new Python wrapper on every access, so ``is`` never
-        # matches the same track or device twice; ``_live_ptr`` is the address
-        # of the underlying Live object and stays the same across wrappers.
-        ptr = getattr(cls._unwrap_live_object(target), "_live_ptr", None)
-        return ptr if isinstance(ptr, int) else None
-
-    def _same_live_object(self, left: Any, right: Any) -> bool:
-        left = self._unwrap_live_object(left)
-        right = self._unwrap_live_object(right)
-        if left is right:
-            return True
-        left_ptr = self._live_ptr(left)
-        return left_ptr is not None and left_ptr == self._live_ptr(right)
+    _unwrap_live_object = staticmethod(unwrap_live_object)
+    _live_ptr = staticmethod(live_ptr)
+    _same_live_object = staticmethod(same_live_object)
 
     @staticmethod
     def _is_callable_attribute(target: Any, name: str) -> bool:

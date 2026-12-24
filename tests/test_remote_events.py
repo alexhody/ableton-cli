@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import socket
 import time
+import types
 from typing import Any
 
 import pytest
@@ -120,6 +121,20 @@ def test_live_event_source_attaches_only_supported_listeners() -> None:
     # _View has no add_selected_track_listener, so that event is not offered.
     assert available == ("tempo", "is_playing", "playing_position")
     assert "selected_track" not in available
+
+
+def test_selected_track_event_finds_the_track_through_a_new_live_wrapper() -> None:
+    def _wrapper(name: str, ptr: int) -> Any:
+        # Live returns a new Python object for the same track on every access.
+        return types.SimpleNamespace(name=name, _live_ptr=ptr)
+
+    song = _Song()
+    song.tracks = [_wrapper("Bass", 11), _wrapper("Drums", 22)]
+    song.view.selected_track = _wrapper("Drums", 22)
+
+    payload = LiveEventSource._selected_track_payload(song)
+
+    assert payload == {"track_index": 1, "name": "Drums"}
 
 
 def test_live_event_source_publishes_current_values() -> None:

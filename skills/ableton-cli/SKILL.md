@@ -418,6 +418,9 @@ uv run ableton-cli clip file replace 0 0 --audio-path /tmp/replacement.wav
 uv run ableton-cli clip file path get 0 0
 ```
 
+A note's `start_time` is in beats from the clip's beat 0 and can be negative: such a note sits before
+the clip start and is silent there. Note edits keep it in place.
+
 `clip gain set` and `arrangement clip gain set` take `--db` from -40 to 24, as Live displays it (0 is
 the file's own level), and return the gain Live then shows. To silence a clip, use `clip active set`.
 
@@ -494,11 +497,15 @@ to select exact `uri` or `path` values from the active Live browser catalog befo
 - A sample (`.wav`, `.aif`, ...) on an audio track becomes a clip in slot `n`. If Live
   creates no clip there, the command fails with `INVALID_ARGUMENT` instead of reporting
   `loaded: true`.
-- A MIDI clip (`.alc`) is copied into slot `n` of the target MIDI track, and the extra
-  track Live creates for it is deleted. Only the notes and clip name are copied, not the
-  `.alc` instrument. An audio target track is rejected before anything is loaded.
-- Without `--clip-slot`, Live puts a `.alc` on a new track. The result's `track`,
-  `clip_slot` and `track_name` then describe that new track.
+- A Live Clip (`.alc`) replaces whatever is in slot `n`, with its notes or audio, loop, markers
+  and name, but not its instrument. The extra track Live creates for it is deleted. A MIDI clip
+  needs a MIDI track and an audio clip an audio track; otherwise the command fails with
+  `INVALID_ARGUMENT` and leaves the Set as it was.
+- Without `--clip-slot`, Live puts a `.alc` on a new track, with its instrument. The result's
+  `track`, `clip_slot` and `track_name` then describe that new track. With
+  `--target-track-mode existing` or `new`, the clip goes into the selected scene's slot instead.
+- Loading a `.alc` switches Live to Session view, because Live ignores the load otherwise.
+- `--import-length` copies the source clip's loop and markers, not just its length.
 
 ### Batch
 

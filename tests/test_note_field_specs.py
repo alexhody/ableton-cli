@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+
+from ableton_cli.commands._validation import parse_notes_json
 from ableton_cli.note_fields import NOTE_FIELD_SPECS as CLI_SPECS
 from remote_script.AbletonCliRemote.note_fields import NOTE_FIELD_SPECS as REMOTE_SPECS
 
@@ -18,3 +21,10 @@ def test_cli_and_remote_note_field_specs_are_identical() -> None:
 def test_note_field_specs_cover_the_five_legacy_required_fields() -> None:
     required_names = [spec.name for spec in CLI_SPECS if spec.required]
     assert required_names == ["pitch", "start_time", "duration", "velocity", "mute"]
+
+
+def test_notes_may_start_before_beat_zero() -> None:
+    # Live keeps such notes, silent, in front of the clip; reads return them.
+    note = {"pitch": 60, "start_time": -1.5, "duration": 0.5, "velocity": 100, "mute": False}
+
+    assert parse_notes_json(json.dumps([note])) == [note]
