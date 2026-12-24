@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 from collections.abc import Sequence
@@ -38,6 +39,19 @@ def remote_script_source_dir() -> Path:
             _REPO_ROOT / "remote_script" / REMOTE_SCRIPT_DIR_NAME,
         ]
     )
+
+
+def source_fingerprint(directory: Path) -> str:
+    """The value the Remote Script in ``directory`` reports from ``ping`` once loaded.
+
+    Mirrors ``AbletonCliRemote/source_fingerprint.py``, which cannot be imported here;
+    a test keeps the two equal.
+    """
+    digest = hashlib.sha256()
+    for path in sorted(directory.rglob("*.py"), key=lambda item: item.relative_to(directory).parts):
+        digest.update("/".join(path.relative_to(directory).parts).encode("utf-8") + b"\0")
+        digest.update(path.read_bytes() + b"\0")
+    return digest.hexdigest()
 
 
 def _select_target_roots(candidates: list[Path]) -> list[Path]:

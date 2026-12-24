@@ -13,7 +13,7 @@ from .capabilities import (
 from .client.ableton_client import AbletonClient
 from .config import Settings
 from .errors import AppError
-from .installer import REMOTE_SCRIPT_DIR_NAME
+from .installer import REMOTE_SCRIPT_DIR_NAME, remote_script_source_dir, source_fingerprint
 from .platform_paths import PlatformPaths
 from .plugins.status import PluginHealth
 
@@ -64,7 +64,37 @@ def _remote_script_version_check(ping_result: dict[str, Any]) -> DoctorCheck:
     return _pass("remote_script_version", version_details)
 
 
-def _remote_checks(settings: Settings, ping_result: dict[str, Any]) -> list[DoctorCheck]:
+def _remote_script_source_check(
+    ping_result: dict[str, Any], installed_paths: list[str]
+) -> DoctorCheck:
+    """Compare the code Live runs with the installed files and this CLI's own copy.
+
+    Live loads the script only when it starts, and the version number does not change
+    with every edit, so neither shows that an install still waits for a restart.
+    """
+    bundled = source_fingerprint(remote_script_source_dir())
+    running = ping_result.get("source_fingerprint")
+    installed = {path: source_fingerprint(Path(path)) for path in installed_paths}
+    details = {"running": running, "installed": installed, "bundled": bundled}
+    if running == bundled:
+        return _pass("remote_script_source", details)
+    if bundled in installed.values():
+        return _warn(
+            "remote_script_source",
+            "Live is running an older copy of the installed Remote Script. Restart Ableton Live.",
+            details,
+        )
+    return _warn(
+        "remote_script_source",
+        "The Remote Script differs from the one bundled with this CLI. Update the CLI, or run "
+        "'ableton-cli install-remote-script --yes' and restart Ableton Live.",
+        details,
+    )
+
+
+def _remote_checks(
+    settings: Settings, ping_result: dict[str, Any], installed_paths: list[str]
+) -> list[DoctorCheck]:
     checks: list[DoctorCheck] = []
     checks.append(
         _pass(
@@ -105,6 +135,7 @@ def _remote_checks(settings: Settings, ping_result: dict[str, Any]) -> list[Doct
         )
 
     checks.append(_remote_script_version_check(ping_result))
+    checks.append(_remote_script_source_check(ping_result, installed_paths))
 
     try:
         supported_commands = parse_supported_commands(ping_result)
@@ -287,7 +318,7 @@ def run_doctor(
     client = AbletonClient(settings)
     try:
         ping_result = client.ping()
-        checks.extend(_remote_checks(settings, ping_result))
+        checks.extend(_remote_checks(settings, ping_result, installed_paths))
 
     except AppError as exc:
         checks.append(
@@ -316,6 +347,13 @@ def run_doctor(
                 "remote_script_version",
                 "Version check skipped because remote endpoint was unreachable.",
                 {"cli_version": __version__},
+            )
+        )
+        checks.append(
+            _warn(
+                "remote_script_source",
+                "Source check skipped because remote endpoint was unreachable.",
+                {},
             )
         )
         checks.append(

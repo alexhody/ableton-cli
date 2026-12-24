@@ -2,11 +2,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from ableton_cli import __version__
 from ableton_cli.capabilities import compute_command_set_hash, required_remote_commands
 from ableton_cli.config import Settings
 from ableton_cli.doctor import run_doctor
 from ableton_cli.errors import AppError, ExitCode
+from ableton_cli.installer import (
+    REMOTE_SCRIPT_DIR_NAME,
+    remote_script_source_dir,
+    source_fingerprint,
+)
 from ableton_cli.plugins.status import PluginHealth
 
 
@@ -207,3 +214,60 @@ def test_doctor_passes_when_running_remote_script_matches_cli(monkeypatch) -> No
     checks = _run_doctor_with_ping(monkeypatch, _ping_payload(__version__))
 
     assert checks["remote_script_version"]["status"] == "PASS"
+
+
+def _source_check(monkeypatch, tmp_path, *, running: str, installed: str | None) -> dict:
+    """Run doctor with a bundled script "new" and the given running and installed ones."""
+
+    def script(name: str, content: str) -> Path:
+        directory = tmp_path / name / REMOTE_SCRIPT_DIR_NAME
+        directory.mkdir(parents=True)
+        (directory / "__init__.py").write_text(f"def create_instance(): ...  # {content}")
+        return directory
+
+    bundled = script("bundled", "new")
+    monkeypatch.setattr("ableton_cli.doctor.remote_script_source_dir", lambda: bundled)
+    root = tmp_path / "installed"
+    if installed is not None:
+        script("installed", installed)
+    monkeypatch.setattr(_PlatformPathsStub, "remote_script_candidate_dirs", lambda self: (root,))
+    ping = _ping_payload(__version__)
+    if running != "unknown":
+        ping["source_fingerprint"] = source_fingerprint(script("running", running))
+    return _run_doctor_with_ping(monkeypatch, ping)["remote_script_source"]
+
+
+@pytest.mark.parametrize(
+    ("running", "installed", "status", "hint"),
+    [
+        ("new", "new", "PASS", None),
+        ("old", "new", "WARN", "Restart Ableton Live"),
+        ("old", "old", "WARN", "install-remote-script --yes"),
+        ("unknown", "new", "WARN", "Restart Ableton Live"),
+        ("unknown", "old", "WARN", "install-remote-script --yes"),
+        ("new", None, "PASS", None),
+    ],
+)
+def test_doctor_compares_running_installed_and_bundled_scripts(
+    monkeypatch, tmp_path, running, installed, status, hint
+) -> None:
+    check = _source_check(monkeypatch, tmp_path, running=running, installed=installed)
+
+    assert check["status"] == status
+    assert hint is None or hint in check["hint"]
+
+
+def test_the_remote_script_reports_the_fingerprint_the_cli_computes() -> None:
+    from remote_script.AbletonCliRemote.source_fingerprint import LOADED_SOURCE_FINGERPRINT
+
+    assert source_fingerprint(remote_script_source_dir()) == LOADED_SOURCE_FINGERPRINT
+
+
+def test_the_fingerprint_ignores_bytecode_and_sees_renames(tmp_path) -> None:
+    (tmp_path / "a.py").write_text("x = 1")
+    before = source_fingerprint(tmp_path)
+    (tmp_path / "__pycache__").mkdir()
+    (tmp_path / "__pycache__" / "a.pyc").write_bytes(b"cache")
+    assert source_fingerprint(tmp_path) == before
+    (tmp_path / "a.py").rename(tmp_path / "b.py")
+    assert source_fingerprint(tmp_path) != before
