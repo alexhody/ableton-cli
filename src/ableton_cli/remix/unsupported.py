@@ -33,16 +33,18 @@ UNSUPPORTED_OPERATIONS: dict[str, UnsupportedOperation] = {
         ),
     ),
     "remix mix-macro": UnsupportedOperation(
-        reason="the Remote Script cannot create group or return tracks",
+        reason="the Remote Script cannot create group tracks",
         hint=(
-            "Create the buses in Live, then set levels with 'track volume set', "
+            "Create group tracks in Live and returns with 'return-tracks create', "
+            "then set levels with 'track volume set', "
             "'track send set' and 'return-track volume set'."
         ),
     ),
     "remix setup-mix": UnsupportedOperation(
-        reason="the Remote Script cannot create group or return tracks",
+        reason="the Remote Script cannot create group tracks",
         hint=(
-            "Create the buses in Live, then set levels with 'track volume set', "
+            "Create group tracks in Live and returns with 'return-tracks create', "
+            "then set levels with 'track volume set', "
             "'track send set' and 'return-track volume set'."
         ),
     ),

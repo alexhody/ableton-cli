@@ -223,6 +223,8 @@ Mastering workflow is measurement-first:
   that folder is in Live's temporary project, and Live deletes it when it closes without
   saving. Pass `--copy-to DIR` to keep the takes: `file_path` then names the copy and
   `recorded_file_path` the take Live wrote.
+- After `session capture`, the take plays over the arrangement on the next play. To return to
+  the arrangement, run `session stop-all-clips`, then `lom set song.back_to_arranger false`.
 - Run `remix mastering apply --dry-run` before `--yes`.
 - Pick device/preset targets from `browser search`; do not assume fixed URI availability.
 - If a standard effect wrapper fails on locale/device-variant parameter names, switch to generic parameter list/set commands.
@@ -742,7 +744,7 @@ uv run ableton-cli --output json ping
       "host": "127.0.0.1",
       "port": 8765,
       "protocol_version": 3,
-      "remote_script_version": "0.5.0",
+      "remote_script_version": "0.6.0",
       "rtt_ms": 2.31
     },
   "error": null

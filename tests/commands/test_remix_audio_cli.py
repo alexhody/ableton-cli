@@ -206,6 +206,26 @@ def test_unimplemented_remix_setup_commands_fail_explicitly(
         assert error["hint"], operation  # type: ignore[index]
 
 
+def test_unimplemented_bus_commands_point_to_return_track_creation(
+    runner, cli_app, tmp_path: Path
+) -> None:
+    source = tmp_path / "song.wav"
+    source.write_bytes(b"source")
+    project_dir = tmp_path / "proj"
+    runner.invoke(
+        cli_app, ["remix", "init", "--source", str(source), "--project", str(project_dir)]
+    )
+    manifest_path = project_dir / "remix_project.json"
+
+    for argv in (["remix", "mix-macro", "--preset", "anime-club-basic"], ["remix", "setup-mix"]):
+        result = runner.invoke(
+            cli_app, ["--output", "json", *argv, "--project", str(manifest_path)]
+        )
+        error = _payload(result.stdout)["error"]
+        assert "return tracks" not in error["message"], argv  # type: ignore[index]
+        assert "return-tracks create" in error["hint"], argv  # type: ignore[index]
+
+
 def test_unimplemented_commands_still_validate_arguments_first(
     runner, cli_app, tmp_path: Path
 ) -> None:
