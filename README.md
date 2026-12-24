@@ -160,6 +160,9 @@ Live applies playhead writes after the request returns. `transport position set`
 `transport rewind` therefore read the position back in a second request, and fail with
 `INVALID_ARGUMENT` and `error.details.mismatches` when a stopped playhead did not move.
 
+While stopped, Live also moves the playhead to every clip added to the Arrangement.
+`arrangement clip create` and `arrangement from-session` put it back before they answer.
+
 </details>
 
 ### Tracks, returns, and the main track

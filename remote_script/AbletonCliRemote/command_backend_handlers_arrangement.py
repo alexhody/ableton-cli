@@ -19,8 +19,9 @@ from .command_backend_validators import (
     _parse_exclusive_string_args,
     _track_index,
 )
+from .pending import PendingResult
 
-Handler = Callable[[CommandBackend, dict[str, Any]], dict[str, Any]]
+Handler = Callable[[CommandBackend, dict[str, Any]], dict[str, Any] | PendingResult]
 
 
 def _handle_arrangement_record_start(
@@ -40,7 +41,7 @@ def _handle_arrangement_record_stop(
 def _handle_arrangement_clip_create(
     backend: CommandBackend,
     args: dict[str, Any],
-) -> dict[str, Any]:
+) -> dict[str, Any] | PendingResult:
     track = _track_index("track", args.get("track"))
     start_time = _non_negative_float("start_time", args.get("start_time"))
     length = _clip_length(args.get("length"))
@@ -285,7 +286,7 @@ def _arrangement_scene_specs(value: Any) -> list[dict[str, Any]]:
 def _handle_arrangement_from_session(
     backend: CommandBackend,
     args: dict[str, Any],
-) -> dict[str, Any]:
+) -> dict[str, Any] | PendingResult:
     scenes = _arrangement_scene_specs(args.get("scenes"))
     return backend.arrangement_from_session(scenes)
 

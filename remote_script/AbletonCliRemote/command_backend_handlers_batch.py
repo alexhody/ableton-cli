@@ -81,33 +81,55 @@ class _BatchRun:
             self._error = self._step_error(exc)
         except Exception as exc:  # noqa: BLE001 - raised by result()
             self._error = exc
-        return True
+        # The step before the failed one may still have to clean up.
+        return self._waiting is None
 
     def _run_steps(self, edit_scope: Callable[[], AbstractContextManager[None]]) -> bool:
         if self._waiting is not None:
-            if not self._waiting.ready() and monotonic() < self._wait_deadline:
+            return self._finish_waiting(self._waiting)
+        while len(self._results) < len(self._steps):
+            if not self._run_next_step(edit_scope):
                 return False
-            self._record(self._waiting.resolve())
+        return True
+
+    def _finish_waiting(self, waiting: PendingResult) -> bool:
+        if not waiting.ready() and monotonic() < self._wait_deadline:
+            return False
+        self._waiting = None
+        result = waiting.resolve()
+        if self._error is not None:
+            return True
+        self._record(result)
+        # Reading the result can write too: a locator step puts the playhead
+        # back, which the next step sees only on the next tick.
+        return len(self._results) == len(self._steps)
+
+    def _run_next_step(self, edit_scope: Callable[[], AbstractContextManager[None]]) -> bool:
+        """Run one step; return whether the step after it can run on this tick."""
+        step = self._steps[len(self._results)]
+        with edit_scope():
+            result = self._dispatch(self._backend, step["name"], dict(step["args"]))
+        if not isinstance(result, PendingResult):
             self._waiting = None
-            if len(self._results) < len(self._steps):
-                # Reading the result can write too: a locator step puts the
-                # playhead back, which the next step sees only on the next tick.
-                return False
-        for step in self._steps[len(self._results) :]:
-            with edit_scope():
-                result = self._dispatch(self._backend, step["name"], dict(step["args"]))
-            if isinstance(result, PendingResult):
-                # Live applies the change once this tick returns.
-                self._waiting = result
-                self._wait_deadline = monotonic() + result.timeout_s
-                return False
             self._record(result)
+            return True
+        # Live applies the change once this tick returns.
+        self._waiting = result
+        self._wait_deadline = monotonic() + result.timeout_s
+        if result.early_result is None or not self._next_step_repeats():
+            return False
+        self._record(result.early_result)
         return True
 
     def result(self) -> dict[str, Any]:
         if self._error is not None:
             raise self._error
         return {"step_count": len(self._steps), "stopped_at": None, "results": self._results}
+
+    def _next_step_repeats(self) -> bool:
+        index = len(self._results)
+        names = [step["name"] for step in self._steps[index : index + 2]]
+        return len(names) == 2 and names[0] == names[1]
 
     def _record(self, result: dict[str, Any]) -> None:
         index = len(self._results)

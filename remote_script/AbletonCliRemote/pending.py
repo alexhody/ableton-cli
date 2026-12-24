@@ -24,6 +24,7 @@ class PendingResult:
         "_ready",
         "_result",
         "timeout_s",
+        "early_result",
         "edit_scope",
         "_callbacks",
         "_outcome",
@@ -36,10 +37,14 @@ class PendingResult:
         ready: Callable[[], bool],
         result: Callable[[], dict[str, Any]],
         timeout_s: float,
+        early_result: dict[str, Any] | None = None,
     ) -> None:
         self._ready = ready
         self._result = result
         self.timeout_s = timeout_s
+        #: Set when only a clean-up is left to wait for, and repeating the command
+        #: at once moves that clean-up to the repeat. A batch then waits only once.
+        self.early_result = early_result
         #: Entered around commands that this runs on later ticks (batch steps).
         self.edit_scope: Callable[[], AbstractContextManager[None]] = nullcontext
         self._callbacks: list[DoneCallback] = []

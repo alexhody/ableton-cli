@@ -1,7 +1,8 @@
 """Locators and transport settings, against a song that behaves like Live 12.4.
 
 Live applies playhead, loop on/off and punch writes only after the tick ends,
-snaps new locators to its grid, and ``set_or_delete_cue`` is a toggle.
+snaps new locators to its grid, and ``set_or_delete_cue`` is a toggle. Adding an
+Arrangement clip while stopped moves the playhead to it, also after the tick.
 """
 
 from __future__ import annotations
@@ -9,7 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from test_live_backend import _Song, _SurfaceStub
+from test_live_backend import _LoopEndIgnoringArrangementAudioClip, _Song, _SurfaceStub, _Track
 
 from remote_script.AbletonCliRemote.command_backend import CommandError, dispatch_command
 from remote_script.AbletonCliRemote.live_backend import LiveBackend
@@ -33,6 +34,18 @@ class _Cue:
         self._song.current_song_time = self._time
 
 
+class _TimelineTrack(_Track):
+    song: _TimelineSong
+
+    def create_midi_clip(self, start_time: float, length: float) -> None:
+        _Track.create_midi_clip(self, start_time, length)
+        self.song.clip_added_at = start_time
+
+    def create_audio_clip(self, path: str, start_time: float) -> None:
+        _Track.create_audio_clip(self, path, start_time)
+        self.song.clip_added_at = start_time
+
+
 class _TimelineSong(_Song):
     def __init__(self) -> None:
         object.__setattr__(self, "_waiting", {})
@@ -47,6 +60,13 @@ class _TimelineSong(_Song):
         self.cue_points: list[_Cue] = []
         self._history: list[list[tuple[float, str]]] = []
         self.undo_steps = 0
+        self.clip_added_at: float | None = None
+        self.tracks = [
+            _TimelineTrack(name="MIDI", has_audio_input=False, has_midi_input=True),
+            _TimelineTrack(name="Audio", has_audio_input=True, has_midi_input=False),
+        ]
+        for track in self.tracks:
+            track.song = self
         object.__setattr__(self, "_deferring", True)
 
     def __setattr__(self, name: str, value: Any) -> None:
@@ -59,6 +79,10 @@ class _TimelineSong(_Song):
         for name, value in self._waiting.items():
             object.__setattr__(self, name, value)
         self._waiting.clear()
+        # This wins over a playhead write from the tick that added the clip.
+        if self.clip_added_at is not None and not self.is_playing:
+            object.__setattr__(self, "current_song_time", self.clip_added_at)
+        self.clip_added_at = None
 
     count_in_duration = property(lambda self: 3)
     loop_start = property(lambda self: self._loop_start)
@@ -119,7 +143,7 @@ def _run(backend: LiveBackend, command: str, /, **args: Any) -> dict[str, Any]:
         backend.context._song().tick()
         assert result.ready()
         result = result.resolve()
-        backend.context._song().tick()
+    backend.context._song().tick()
     return result
 
 
@@ -454,3 +478,137 @@ def test_position_set_during_playback_answers_at_once(backend, song) -> None:
     song.is_playing = True
 
     assert dispatch_command(backend, "transport_position_set", {"beats": 12.0}).ready()
+
+
+def _clip_step(start: float, track: int = 0) -> tuple[str, dict[str, Any]]:
+    return "arrangement_clip_create", {"track": track, "start_time": start, "length": 4.0}
+
+
+def _clip_starts(song: _TimelineSong, track: int = 0) -> list[float]:
+    return [clip.start_time for clip in song.tracks[track].arrangement_clips]
+
+
+@pytest.mark.parametrize(
+    ("track", "audio_path"), [(0, None), (1, "/tmp/loop.wav")], ids=["midi", "audio"]
+)
+def test_arrangement_clip_create_puts_the_playhead_back(backend, song, track, audio_path) -> None:
+    before = song.current_song_time
+
+    result = _run(
+        backend,
+        "arrangement_clip_create",
+        track=track,
+        start_time=32.0,
+        length=4.0,
+        audio_path=audio_path,
+    )
+
+    assert (result["created"], result["start_time"]) == (True, 32.0)
+    assert song.current_song_time == before
+
+
+def test_arrangement_clip_create_answers_at_once_when_the_playhead_stays(backend, song) -> None:
+    at_playhead = dict(_clip_step(song.current_song_time)[1])
+    assert dispatch_command(backend, "arrangement_clip_create", at_playhead)["created"] is True
+
+    song.tick()
+    song.is_playing = True
+    assert dispatch_command(backend, *_clip_step(32.0))["created"] is True
+
+
+def test_arrangement_clip_create_leaves_a_playhead_that_started_moving(backend, song) -> None:
+    pending = dispatch_command(backend, *_clip_step(32.0))
+    song.tick()
+    song.is_playing = True
+
+    assert pending.ready()
+    assert pending.resolve()["created"] is True
+    song.tick()
+    assert song.current_song_time == 32.0
+
+
+def test_arrangement_clip_create_puts_the_playhead_back_after_a_late_failure(backend, song) -> None:
+    before = song.current_song_time
+    song.tracks[1].arrangement_audio_clip_type = _LoopEndIgnoringArrangementAudioClip
+
+    error = _error(
+        backend,
+        "arrangement_clip_create",
+        track=1,
+        start_time=32.0,
+        length=12.0,
+        audio_path="/tmp/loop.wav",
+    )
+
+    assert error.code == "INVALID_ARGUMENT"
+    assert song.current_song_time == before
+
+
+def test_arrangement_from_session_puts_the_playhead_back(backend, song) -> None:
+    before = song.current_song_time
+    for slot in song.tracks[0].clip_slots[:2]:
+        slot.create_clip(2.0)
+
+    result = _run(
+        backend,
+        "arrangement_from_session",
+        scenes=[{"scene": 0, "duration_beats": 8.0}, {"scene": 1, "duration_beats": 8.0}],
+    )
+
+    assert result["total_created"] == 2
+    assert _clip_starts(song) == [0.0, 8.0]
+    assert song.current_song_time == before
+
+
+def test_batch_adds_consecutive_arrangement_clips_in_one_tick(backend, song) -> None:
+    before = song.current_song_time
+    steps = [{"name": name, "args": args} for name, args in map(_clip_step, (16.0, 32.0, 48.0))]
+
+    pending = dispatch_command(backend, "execute_batch", {"steps": steps})
+
+    assert _clip_starts(song) == [16.0, 32.0, 48.0]
+    song.tick()
+    assert pending.ready()
+    results = pending.resolve()["results"]
+    assert [item["result"]["start_time"] for item in results] == [16.0, 32.0, 48.0]
+    song.tick()
+    assert song.current_song_time == before
+
+
+def test_batch_puts_the_playhead_back_before_the_next_kind_of_step(backend, song) -> None:
+    before = song.current_song_time
+
+    result = _run_batch(
+        backend,
+        _clip_step(16.0),
+        _clip_step(32.0),
+        ("transport_position_get", {}),
+        _clip_step(48.0),
+    )
+
+    assert result["results"][2]["result"]["current_time"] == before
+    song.tick()
+    assert song.current_song_time == before
+
+
+def test_batch_ending_with_a_clip_at_the_playhead_has_nothing_to_wait_for(backend, song) -> None:
+    before = song.current_song_time
+
+    result = _run_batch(backend, _clip_step(32.0), _clip_step(before))
+
+    assert result["step_count"] == 2
+    song.tick()
+    assert song.current_song_time == before
+
+
+def test_batch_puts_the_playhead_back_when_a_later_clip_fails(backend, song) -> None:
+    before = song.current_song_time
+
+    with pytest.raises(CommandError) as exc_info:
+        _run_batch(backend, _clip_step(16.0), _clip_step(32.0), _clip_step(48.0, track=99))
+
+    details = exc_info.value.details
+    assert details["failed_step_index"] == 2
+    assert [item["result"]["start_time"] for item in details["results"]] == [16.0, 32.0]
+    song.tick()
+    assert song.current_song_time == before

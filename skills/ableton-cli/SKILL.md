@@ -144,6 +144,8 @@ uv run ableton-cli arrangement clip file replace 0 0 --audio-path /tmp/replaceme
 uv run ableton-cli arrangement from-session --scenes "0:24,1:48"
 ```
 
+`arrangement clip create` and `arrangement from-session` leave the playhead where it was.
+
 Locators are indexed in time order, so indexes shift when one is added or deleted.
 - `add` and `delete` need the transport stopped, and put the playhead back afterwards.
 - Live snaps a new locator to the Arrangement grid, which depends on the zoom level. Read the real
@@ -757,7 +759,7 @@ uv run ableton-cli --output json ping
       "host": "127.0.0.1",
       "port": 8765,
       "protocol_version": 3,
-      "remote_script_version": "0.6.3",
+      "remote_script_version": "0.6.4",
       "rtt_ms": 2.31
     },
   "error": null
