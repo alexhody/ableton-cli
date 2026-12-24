@@ -195,8 +195,13 @@ class LiveBackendTracksClipsMixin:
         )
         payload["added_to_groove_pool"] = added_to_pool
         # A groove loaded into a pool without a default becomes the Set's default
-        # groove for every new clip, and the API cannot undo that.
-        payload["warnings"] = ["groove_may_be_default_for_new_clips"] if added_to_pool else []
+        # groove for every new clip, and the API cannot undo that. A reused one
+        # is known only by name, so it may come from another file.
+        payload["warnings"] = [
+            "groove_may_be_default_for_new_clips"
+            if added_to_pool
+            else "groove_matched_by_name_only"
+        ]
         return payload
 
     def clip_groove_amount_set(self, track: int, clip: int, value: float) -> dict[str, Any]:

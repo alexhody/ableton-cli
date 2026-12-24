@@ -6,6 +6,7 @@ from ..command_backend import MAX_BPM, MAX_PANNING, MAX_VOLUME, MIN_BPM, MIN_PAN
 from ..pending import PendingResult
 from .base import _invalid_argument, _not_supported_by_live_api
 from .routing import apply_routing, routing_state, string_choices
+from .timeline import _same_time
 
 _TRANSPORT_STATE_TIMEOUT_SECONDS = 1.0
 
@@ -353,7 +354,7 @@ class LiveBackendTransportMixerMixin:
         current_time = float(song.current_song_time)
         return {"current_time": current_time, "beat_position": current_time}
 
-    def transport_position_set(self, beats: float) -> dict[str, Any]:
+    def transport_position_set(self, beats: float) -> PendingResult:
         song = self._ctx._song()
         if not hasattr(song, "current_song_time"):
             raise _not_supported_by_live_api(
@@ -361,10 +362,19 @@ class LiveBackendTransportMixerMixin:
                 hint="Use a Live version exposing song.current_song_time.",
             )
         song.current_song_time = float(beats)
-        current_time = float(song.current_song_time)
-        return {"current_time": current_time, "beat_position": current_time}
 
-    def transport_rewind(self) -> dict[str, Any]:
+        def position() -> dict[str, Any]:
+            current_time = float(song.current_song_time)
+            return {"current_time": current_time, "beat_position": current_time}
+
+        return PendingResult(
+            # A running playhead moves on, so it never settles at ``beats``.
+            ready=lambda: song.is_playing or _same_time(float(song.current_song_time), beats),
+            result=position,
+            timeout_s=_TRANSPORT_STATE_TIMEOUT_SECONDS,
+        )
+
+    def transport_rewind(self) -> PendingResult:
         return self.transport_position_set(0.0)
 
     def set_tempo(self, tempo: float) -> dict[str, Any]:

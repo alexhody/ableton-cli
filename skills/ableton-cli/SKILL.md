@@ -31,7 +31,7 @@ uv run ableton-cli ping
 uv run ableton-cli wait-ready
 ```
 
-After `install-remote-script --yes`, if behavior does not change immediately, reload the control surface in Ableton Preferences (`None` -> `AbletonCliRemote`) or restart Ableton Live.
+After `install-remote-script --yes`, restart Ableton Live. Live loads the Remote Script only when it starts; re-selecting the Control Surface keeps the old code running.
 
 To verify that the latest Remote Script is active, run `uv run ableton-cli --output json ping` and confirm:
 - `result.remote_script_version` is the expected version
@@ -439,7 +439,8 @@ or audio.
 Grooves: Live 12 has no `grooves` browser root. `.agr` files sit under `user_library/Grooves/...`
 and `packs/Core Library/Grooves/...`, so find one with `browser search .agr --path <root>`.
 `clip groove set` reuses a groove already in Live's Groove Pool with the same name, and otherwise
-loads the `.agr` into the pool first. `clip groove get` reports only `groove_name` (the pool
+loads the `.agr` into the pool first. A reused groove carries the warning
+`groove_matched_by_name_only`, because the pool doesn't say which file it came from. `clip groove get` reports only `groove_name` (the pool
 entry); the browser `groove_uri`/`groove_path` are returned by `set` only.
 `clip groove amount set` sets the Timing amount of the clip's Groove Pool entry. Live has no
 per-clip amount, so it changes every clip using that groove; the result carries the warning
@@ -700,7 +701,7 @@ uv run ableton-cli plugins sync
 - A failing batch step keeps its own error code and adds `error.details.step_index`, `step_name`, `completed_steps`, and `results` (completed steps are not rolled back).
   - `batch run --continue-on-error` / `batch stream --continue-on-error` execute every step; each `results[]` entry has `ok` plus `result` or `error`. Any failure still fails the batch with `BATCH_STEP_FAILED` (exit 20) and the entries move to `error.details.results` with `failed_step_indices`.
   - Assertion failures count as step failures: a failing `previous` assert skips the step, a failing `current` assert marks the executed step failed, and the step after a failure has no `previous` payload.
-- Protocol version 3 is required. On `PROTOCOL_VERSION_MISMATCH`, run `uv run ableton-cli install-remote-script --yes`, restart Ableton Live, and re-select `AbletonCliRemote`.
+- Protocol version 3 is required. On `PROTOCOL_VERSION_MISMATCH`, run `uv run ableton-cli install-remote-script --yes`, and restart Ableton Live.
 - `device delete` (including `--main`) is destructive. Live API unsupported operations fail explicitly with `not_supported_by_live_api`.
 - Standard wrapper commands (`synth <type> ...`, `effect <type> ...`) are strict and intentionally fail if required parameter names are missing.
   - If you get `Missing required standard ... keys`, use generic commands instead:
@@ -756,7 +757,7 @@ uv run ableton-cli --output json ping
       "host": "127.0.0.1",
       "port": 8765,
       "protocol_version": 3,
-      "remote_script_version": "0.6.2",
+      "remote_script_version": "0.6.3",
       "rtt_ms": 2.31
     },
   "error": null

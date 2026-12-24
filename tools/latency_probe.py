@@ -41,6 +41,12 @@ class _SongStub:
             },
         )()
 
+    def begin_undo_step(self) -> None:
+        pass
+
+    def end_undo_step(self) -> None:
+        pass
+
 
 class _CInstanceStub:
     def __init__(self) -> None:

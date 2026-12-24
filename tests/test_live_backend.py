@@ -1333,8 +1333,11 @@ def test_live_backend_transport_position_get_set_and_rewind() -> None:
     backend = LiveBackend(_SurfaceStub())
 
     assert backend.transport_position_get() == {"current_time": 4.0, "beat_position": 4.0}
-    assert backend.transport_position_set(32.0) == {"current_time": 32.0, "beat_position": 32.0}
-    assert backend.transport_rewind() == {"current_time": 0.0, "beat_position": 0.0}
+    assert _settled(backend.transport_position_set(32.0)) == {
+        "current_time": 32.0,
+        "beat_position": 32.0,
+    }
+    assert _settled(backend.transport_rewind()) == {"current_time": 0.0, "beat_position": 0.0}
 
 
 def test_live_backend_track_volume_set() -> None:
@@ -4377,18 +4380,3 @@ def test_live_backend_track_routing_set_with_none_channel_keeps_live_default() -
     assert updated["current"]["type"] == "Resampling"
     assert updated["current"]["channel"] == ""
     assert updated["available"]["channels"] == [""]
-
-
-def test_execute_batch_reads_a_pending_transport_result_at_once() -> None:
-    from remote_script.AbletonCliRemote.command_backend import dispatch_command
-
-    backend = LiveBackend(_SurfaceStub())
-
-    result = dispatch_command(
-        backend,
-        "execute_batch",
-        {"steps": [{"name": "transport_play", "args": {}}, {"name": "song_info", "args": {}}]},
-    )
-
-    # A batch runs within one tick, so the step answers with a dict, not a PendingResult.
-    assert result["results"][0]["result"] == {"is_playing": True}

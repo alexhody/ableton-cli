@@ -11,6 +11,7 @@ answers once ``ready()`` holds, checked on each later tick, or when
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from typing import Any
 
 DoneCallback = Callable[[dict[str, Any] | None, Exception | None], None]
@@ -19,7 +20,15 @@ DoneCallback = Callable[[dict[str, Any] | None, Exception | None], None]
 class PendingResult:
     """A result read on a later tick. It resolves once; later reads repeat that outcome."""
 
-    __slots__ = ("_ready", "_result", "timeout_s", "_callbacks", "_outcome", "_translate_error")
+    __slots__ = (
+        "_ready",
+        "_result",
+        "timeout_s",
+        "edit_scope",
+        "_callbacks",
+        "_outcome",
+        "_translate_error",
+    )
 
     def __init__(
         self,
@@ -31,6 +40,8 @@ class PendingResult:
         self._ready = ready
         self._result = result
         self.timeout_s = timeout_s
+        #: Entered around commands that this runs on later ticks (batch steps).
+        self.edit_scope: Callable[[], AbstractContextManager[None]] = nullcontext
         self._callbacks: list[DoneCallback] = []
         self._outcome: tuple[dict[str, Any] | None, Exception | None] | None = None
         self._translate_error: Callable[[Exception], Exception] | None = None
@@ -65,8 +76,3 @@ class PendingResult:
                 raise self._translate_error(error) from error
             raise error
         return result  # type: ignore[return-value]
-
-
-def resolve_now(value: Any) -> Any:
-    """Resolve a pending result at once, for callers that cannot wait a tick (batch steps)."""
-    return value.resolve() if isinstance(value, PendingResult) else value

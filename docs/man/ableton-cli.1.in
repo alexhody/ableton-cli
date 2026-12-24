@@ -111,8 +111,8 @@ Browser/device operations:
   ableton-cli effect utility set 0.75 --track-index 0 --device-index 0 --parameter-key width
   ableton-cli effect utility observe --track-index 0 --device-index 0
 
-After updating Remote Script files (install-remote-script), reload Ableton's Control Surface
-selection (`None` then `AbletonCliRemote`) or restart Ableton Live.
+After updating Remote Script files (install-remote-script), restart Ableton Live. Live loads
+the Remote Script only when it starts.
 
 To confirm the latest script is active, run:
 

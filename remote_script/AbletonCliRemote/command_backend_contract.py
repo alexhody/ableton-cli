@@ -8,7 +8,7 @@ from .note_fields import NOTE_FIELD_SPECS
 from .pending import PendingResult
 
 PROTOCOL_VERSION = 3
-REMOTE_SCRIPT_VERSION = "0.6.2"
+REMOTE_SCRIPT_VERSION = "0.6.3"
 MIN_BPM = 20.0
 MAX_BPM = 999.0
 # Live's clip gain curve is only known down to here; see live_backend_parts/clip_gain.py.
@@ -114,9 +114,9 @@ class _SongTransportBackend(Protocol):
 
     def transport_position_get(self) -> dict[str, Any]: ...
 
-    def transport_position_set(self, beats: float) -> dict[str, Any]: ...
+    def transport_position_set(self, beats: float) -> PendingResult: ...
 
-    def transport_rewind(self) -> dict[str, Any]: ...
+    def transport_rewind(self) -> PendingResult: ...
 
     def set_tempo(self, tempo: float) -> dict[str, Any]: ...
 

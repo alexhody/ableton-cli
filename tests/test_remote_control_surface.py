@@ -571,3 +571,47 @@ def test_undo_and_redo_do_not_open_an_undo_step(
     surface._execute_command(name, args, {})
 
     assert surface.song().calls == []
+
+
+def test_batch_steps_that_run_on_a_later_tick_are_undoable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from remote_script.AbletonCliRemote import command_backend_registry
+    from remote_script.AbletonCliRemote.pending import PendingResult
+
+    surface = _make_surface(monkeypatch)
+    calls = surface.song().calls
+
+    def _wait(*_args: Any) -> PendingResult:
+        return PendingResult(ready=lambda: True, result=lambda: {}, timeout_s=1.0)
+
+    def _edit(*_args: Any) -> dict[str, Any]:
+        calls.append("edit")
+        return {}
+
+    monkeypatch.setitem(command_backend_registry._HANDLERS, "transport_play", _wait)
+    monkeypatch.setitem(command_backend_registry._HANDLERS, "create_scene", _edit)
+    steps = [{"name": "transport_play"}, {"name": "create_scene"}]
+
+    pending = surface._execute_command("execute_batch", {"steps": steps}, {})
+    assert calls == ["begin", "end"]
+
+    assert not pending.ready()  # the first step answered; the next runs one tick later
+    assert pending.ready()
+    assert pending.resolve()["step_count"] == 2
+    assert calls == ["begin", "end", "begin", "edit", "end"]
+
+
+@pytest.mark.parametrize("provided", ["hesl\u00f3", "wrong", "\ud800"])
+def test_a_non_ascii_auth_token_is_compared_without_a_type_error(
+    monkeypatch: pytest.MonkeyPatch, provided: str
+) -> None:
+    surface = _make_surface(monkeypatch, remote_config=RemoteConfig(auth_token="hesl\u00f3"))
+    monkeypatch.setattr(control_surface_module, "dispatch_command", lambda *_args: {"ok": 1})
+
+    if provided == "hesl\u00f3":
+        assert surface._execute_command("song_info", {}, {"auth_token": provided}) == {"ok": 1}
+        return
+    with pytest.raises(CommandExecutionError) as exc_info:
+        surface._execute_command("song_info", {}, {"auth_token": provided})
+    assert exc_info.value.code == "UNAUTHORIZED"

@@ -16,6 +16,8 @@ _APPLY_TIMEOUT_SECONDS = 1.0
 _PLAYHEAD_TOLERANCE_BEATS = 1e-4
 # Live silently lengthens a shorter loop.
 _MIN_LOOP_BEATS = 1.0
+# 1.4 - 0.4 is just under 1.0 in floating point.
+_LOOP_ROUNDING_BEATS = 1e-9
 _MAX_SIGNATURE_NUMERATOR = 99
 _SIGNATURE_DENOMINATORS = (1, 2, 4, 8, 16)
 # Indexed by Live.Song.Quantization.
@@ -47,7 +49,7 @@ def _live_did_not(action: str) -> CommandError:
     return CommandError(
         code=RemoteErrorCode.INTERNAL_ERROR,
         message=f"Live did not {action}",
-        hint="Retry. Inside a remote batch this needs a step that Live applies between ticks.",
+        hint="Retry. Something else may be moving Live's playhead.",
     )
 
 
@@ -99,13 +101,20 @@ class LiveBackendLocatorsMixin:
                 hint="Run 'transport stop' first; Live only toggles locators at the playhead.",
             )
 
+    def _require_playhead_at(self, expected_time: float, *, restore_time: float) -> None:
+        song = self._ctx._song()
+        if not song.is_playing:
+            if _same_time(float(song.current_song_time), expected_time):
+                return
+            song.current_song_time = restore_time
+        raise _live_did_not(f"move the playhead to beat {expected_time}")
+
     def _toggle_locator_at_playhead(
         self, *, expected_time: float, restore_time: float, name: str | None = None
     ) -> tuple[list[float], list[float]]:
         """Toggle at the playhead; return the times of locators added and removed."""
         song = self._ctx._song()
-        if song.is_playing or not _same_time(float(song.current_song_time), expected_time):
-            raise _live_did_not(f"move the playhead to beat {expected_time}")
+        self._require_playhead_at(expected_time, restore_time=restore_time)
         before = {float(cue.time) for cue in song.cue_points}
         # This runs on a later tick than the command's own undo step.
         song.begin_undo_step()
@@ -241,11 +250,12 @@ class LiveBackendTransportSettingsMixin:
         new_start = current["start"] if start is None else start
         new_end = current["end"] if end is None else end
         length = new_end - new_start
-        if length < _MIN_LOOP_BEATS:
+        if length < _MIN_LOOP_BEATS - _LOOP_ROUNDING_BEATS:
             raise _invalid_argument(
                 message=f"Loop from {new_start} to {new_end} is shorter than 1 beat",
                 hint="Pass an end at least 1 beat after the start.",
             )
+        length = max(length, _MIN_LOOP_BEATS)
         if new_end > float(song.song_length):
             raise _invalid_argument(
                 message=f"Loop end {new_end} is past the end of the song at "

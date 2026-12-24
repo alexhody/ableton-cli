@@ -724,3 +724,63 @@ def test_a_parked_result_that_fails_with_a_command_error_keeps_its_code() -> Non
 
     assert error["code"] == "INVALID_ARGUMENT"
     assert error["message"] == "bad"
+
+
+def _echo(name: str, args: dict[str, Any], meta: dict[str, Any]) -> dict[str, Any]:
+    return {"name": name}
+
+
+def test_poll_works_with_file_descriptors_select_cannot_handle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Live can have more than 1,024 files open, and select() refuses higher numbers.
+    def _select(*_args: Any) -> Any:
+        raise ValueError("filedescriptor out of range in select()")
+
+    server = _server(_echo)
+    server.start()
+    try:
+        sock = _connect_and_send(server.server_address[1], _request_line("a", "song_info"))
+        _settle()
+        with monkeypatch.context() as patched:
+            patched.setattr(select, "select", _select)
+            server.poll()
+        assert _read_response(sock)["result"] == {"name": "song_info"}
+        sock.close()
+    finally:
+        server.stop()
+
+
+def test_a_connection_reset_before_it_is_accepted_does_not_break_the_tick() -> None:
+    class _ResetSocket(socket.socket):
+        def setsockopt(self, *args: Any) -> None:
+            raise OSError(22, "Invalid argument")
+
+    class _Listener:
+        def __init__(self, listener: socket.socket) -> None:
+            self._listener = listener
+
+        def accept(self) -> tuple[socket.socket, Any]:
+            sock, address = self._listener.accept()
+            return _ResetSocket(sock.family, sock.type, sock.proto, sock.detach()), address
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self._listener, name)
+
+    server = _server(_echo)
+    server.start()
+    try:
+        port = server.server_address[1]
+        server._listener = _Listener(server._listener)  # type: ignore[assignment]
+        socket.create_connection(("127.0.0.1", port), timeout=2.0).close()
+        _settle()
+        server.poll()
+
+        server._listener = server._listener._listener  # type: ignore[union-attr]
+        sock = _connect_and_send(port, _request_line("a", "song_info"))
+        _settle()
+        server.poll()
+        assert _read_response(sock)["ok"] is True
+        sock.close()
+    finally:
+        server.stop()

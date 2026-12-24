@@ -918,8 +918,7 @@ man ableton-cli
 
 **`doctor` fails `remote_script_version`, or the protocol doesn't match.** The Remote Script
 running in Live comes from a different release than the CLI. Run
-`ableton-cli install-remote-script --yes`, restart Live, and select `AbletonCliRemote` as
-the Control Surface again. Use `--protocol-version <n>` or
+`ableton-cli install-remote-script --yes` and restart Live. Use `--protocol-version <n>` or
 `ableton-cli config set protocol_version <n>` only to talk to a Remote Script you pinned on
 purpose.
 
@@ -940,10 +939,9 @@ or to reinstall first.
 **A Remote Script update doesn't take effect.** If the behavior still looks old after
 `install-remote-script --yes` (for example, the same command errors):
 
-1. In Live's Preferences, set the Control Surface to `None`.
-2. Set it back to `AbletonCliRemote`.
-3. Run `ableton-cli --output json ping` and `ableton-cli --output json doctor` again.
-4. If nothing changed, restart Live and try again.
+1. Restart Live. Setting the Control Surface to `None` and back isn't enough, because Live loads
+   the Remote Script only when it starts.
+2. Run `ableton-cli doctor` and look at `remote_script_source`.
 
 ## Contributing
 
