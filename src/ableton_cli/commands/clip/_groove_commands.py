@@ -65,7 +65,10 @@ def clip_groove_amount_set(
     ctx: typer.Context,
     track: TrackArgument,
     clip: ClipArgument,
-    value: Annotated[float, typer.Argument(help="Groove amount in [0.0, 1.0]")],
+    value: Annotated[
+        float,
+        typer.Argument(help="Timing amount in [0.0, 1.0]; applies to every clip using the groove"),
+    ],
 ) -> None:
     def _run() -> dict[str, object]:
         valid_track, valid_clip = validate_track_and_clip(track=track, clip=clip)

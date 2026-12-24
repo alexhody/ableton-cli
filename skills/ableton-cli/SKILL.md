@@ -388,13 +388,23 @@ Audio-only clip commands: `clip gain set`, `clip transpose set`, `clip warp get|
 fail with `INVALID_ARGUMENT` ("clip must be an audio clip") on a MIDI clip. To transpose MIDI,
 use `clip notes transpose`.
 
+Notes: `clip notes` commands (and `arrangement clip notes`) act on every note in the clip,
+including notes outside the loop or past the clip end. Use `--start-time`/`--end-time` to limit
+them to a range. A note replaces one with the same pitch and start time, and `note_count` from
+`add` (`added_count` from `replace`) counts the notes that are in the clip afterwards.
+`clip duplicate` copies the whole clip (loop, markers, envelopes, colour, all note fields), MIDI
+or audio.
+
 Grooves: Live 12 has no `grooves` browser root. `.agr` files sit under `user_library/Grooves/...`
 and `packs/Core Library/Grooves/...`, so find one with `browser search .agr --path <root>`.
 `clip groove set` reuses a groove already in Live's Groove Pool with the same name, and otherwise
 loads the `.agr` into the pool first. `clip groove get` reports only `groove_name` (the pool
-entry); the browser `groove_uri`/`groove_path` are returned by `set` only. Live has no per-clip
-groove amount and no way to remove a clip's groove, so `clip groove amount set` and
-`clip groove clear` on a clip that has a groove fail with `not_supported_by_live_api`.
+entry); the browser `groove_uri`/`groove_path` are returned by `set` only.
+`clip groove amount set` sets the Timing amount of the clip's Groove Pool entry. Live has no
+per-clip amount, so it changes every clip using that groove; the result carries the warning
+`groove_amount_shared_by_clips_using_groove`. Live has no way to remove a clip's groove, so
+`clip groove clear` on a clip that has one fails with `not_supported_by_live_api`; setting the
+amount to 0 turns off its timing.
 When the pool has no default groove, Live makes a newly loaded groove the Set's default, and
 every clip created or loaded afterwards gets it. The API can't read or change that default.
 `clip groove set` reports `added_to_groove_pool: true` and the warning
@@ -606,6 +616,10 @@ uv run ableton-cli plugins sync
 - Negative positional numbers need no `--` separator; options may come before or after the value. An unknown option next to a negative number is still rejected with `No such option`.
   - Example: `uv run ableton-cli track panning set -0.25 --track-index 0`
   - Example: `uv run ableton-cli effect parameter set -2.0 --track-index 0 --device-index 0 --parameter-index 7`
+- Commands are never merged in Live's undo history: one `song undo` reverts at most the last
+  command that changed the Set. Live can add an entry of its own when a MIDI track is created, so
+  undoing that can take two; check the result instead of counting. Each `batch run|stream` step is
+  its own command; `remix apply` and `remix generate` send all their steps as one.
 - For low-latency repeated automation operations, prefer `uv run ableton-cli batch stream`.
 - Capability and compatibility checks are explicit through `uv run ableton-cli ping` and `uv run ableton-cli doctor`.
 - Batch steps run once unless the step declares `retry`. `retry.on` defaults to `["REMOTE_BUSY"]`.

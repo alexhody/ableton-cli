@@ -21,6 +21,7 @@ from test_live_backend import (
     HIP_HOP_GROOVE_PATH,
     _Clip,
     _Device,
+    _FakeNoteSpec,
     _Groove,
     _Parameter,
     _SurfaceStub,
@@ -99,6 +100,9 @@ class _StrictNoteClip(_Clip):
     def get_notes_extended(self, *args: Any, **kwargs: Any) -> _MidiNoteVector:
         return _MidiNoteVector(super().get_notes_extended(*args, **kwargs))
 
+    def get_all_notes_extended(self) -> _MidiNoteVector:
+        return _MidiNoteVector(super().get_all_notes_extended())
+
     def apply_note_modifications(self, notes: Any) -> None:  # type: ignore[override]
         if not isinstance(notes, _MidiNoteVector):
             raise TypeError(
@@ -139,6 +143,158 @@ def test_note_transforms_pass_the_live_note_vector() -> None:
 
     backend.clip_notes_velocity_scale(0, 0, 0.5, 0, None, None, None)
     assert sorted(note["velocity"] for note in _notes(backend)) == [45, 50]
+
+
+def _looped_note_backend() -> LiveBackend:
+    """A clip looping beats 4-8, with notes before, inside and after that loop."""
+    surface = _SurfaceStub()
+    clip = _Clip(length=4.0)  # Live's Clip.length is the loop's length
+    clip.loop_start = 4.0
+    surface.song().tracks[0].clip_slots[0].clip = clip
+    backend = LiveBackend(surface)
+    backend.services.clip_notes._note_spec_factory = _FakeNoteSpec
+    backend.add_notes_to_clip(
+        0,
+        0,
+        [
+            {"pitch": 60, "start_time": -2.0, "duration": 0.5, "velocity": 100, "mute": False},
+            {
+                "pitch": 62,
+                "start_time": 4.5,
+                "duration": 0.5,
+                "velocity": 90,
+                "mute": True,
+                "probability": 0.5,
+                "velocity_deviation": 10.0,
+                "release_velocity": 20,
+            },
+            {"pitch": 64, "start_time": 7.0, "duration": 0.5, "velocity": 80, "mute": False},
+            {"pitch": 67, "start_time": 20.0, "duration": 0.5, "velocity": 70, "mute": False},
+        ],
+    )
+    return backend
+
+
+def test_notes_outside_the_loop_length_are_read_and_cleared() -> None:
+    backend = _looped_note_backend()
+
+    assert [note["start_time"] for note in _notes(backend)] == [-2.0, 4.5, 7.0, 20.0]
+    assert backend.clear_clip_notes(0, 0, None, None, None)["cleared_count"] == 4
+    assert _notes(backend) == []
+
+
+def test_transform_keeps_notes_that_start_before_beat_zero_in_place() -> None:
+    backend = _looped_note_backend()
+
+    result = backend.clip_notes_transpose(0, 0, 1, None, None, None)
+
+    assert result["changed_count"] == 4
+    assert [note["start_time"] for note in _notes(backend)] == [-2.0, 4.5, 7.0, 20.0]
+
+
+def test_transform_does_not_push_a_note_from_beat_zero_before_it() -> None:
+    backend = _strict_note_backend()
+    clip = backend.context._song().tracks[0].clip_slots[0].clip
+    clip.set_notes(((67, 0.0, 0.5, 100, False), (69, 0.0, 0.5, 100, False)))
+
+    # Humanize moves every second note earlier: pitch 69 would land at -0.25.
+    backend.clip_notes_humanize(0, 0, 0.25, 0, 0.0, 0.5, None)
+
+    assert {note["pitch"]: note["start_time"] for note in _notes(backend)} == {
+        60: 0.25,
+        64: 1.0,
+        67: 0.0,
+        69: 0.25,
+    }
+
+
+def test_note_add_counts_only_the_notes_that_land() -> None:
+    backend = _looped_note_backend()
+    same_spot = {"pitch": 64, "start_time": 7.0, "duration": 0.5, "velocity": 1, "mute": False}
+
+    added = backend.add_notes_to_clip(0, 0, [same_spot, {**same_spot, "velocity": 2}])
+
+    assert added["note_count"] == 1
+    assert len(_notes(backend)) == 4
+
+
+def test_clip_duplicate_copies_the_loop_and_every_note_field() -> None:
+    backend = _looped_note_backend()
+
+    result = backend.clip_duplicate(0, 0, dst_clip=1)
+
+    copy = backend.context._song().tracks[0].clip_slots[1].clip
+    assert (copy.loop_start, copy.length) == (4.0, 4.0)
+    assert result["note_count"] == 4
+    without_ids = [
+        [{k: v for k, v in note.items() if k != "note_id"} for note in notes]
+        for notes in (_notes(backend), backend.get_clip_notes(0, 1, None, None, None)["notes"])
+    ]
+    assert without_ids[0] == without_ids[1]
+
+
+def test_clip_duplicate_copies_audio_clips() -> None:
+    surface = _SurfaceStub()
+    slots = surface.song().tracks[1].clip_slots
+    slots[0].clip = _Clip(length=4.0, is_audio_clip=True, is_midi_clip=False, file_path="/a.wav")
+    backend = LiveBackend(surface)
+
+    result = backend.clip_duplicate(1, 0, dst_clip=1)
+
+    assert slots[1].clip.file_path == "/a.wav"
+    assert result["note_count"] == 0
+
+
+def test_clip_duplicate_checks_every_destination_before_copying() -> None:
+    backend = _looped_note_backend()
+    slots = backend.context._song().tracks[0].clip_slots
+    slots.append(type(slots[0])())
+    slots[2].create_clip(1.0)
+
+    with pytest.raises(CommandError) as exc_info:
+        backend.clip_duplicate(0, 0, dst_clips=[1, 2])
+
+    assert exc_info.value.code == "INVALID_ARGUMENT"
+    assert slots[1].has_clip is False
+
+
+def test_arrangement_from_session_copies_only_the_loop() -> None:
+    backend = _looped_note_backend()
+
+    backend.arrangement_from_session([{"scene": 0, "duration_beats": 8.0}])
+
+    notes = backend.arrangement_clip_notes_get(0, 0, None, None, None)["notes"]
+    assert [(note["pitch"], note["start_time"]) for note in notes] == [
+        (62, 0.5),
+        (64, 3.0),
+        (62, 4.5),
+        (64, 7.0),
+    ]
+    first = notes[0]
+    assert (first["probability"], first["velocity_deviation"], first["release_velocity"]) == (
+        0.5,
+        10.0,
+        20,
+    )
+    assert first["mute"] is True
+
+
+def test_browser_note_import_keeps_every_note_field() -> None:
+    backend = _looped_note_backend()
+    slots = backend.context._song().tracks[0].clip_slots
+    slots[1].create_clip(4.0)
+
+    imported = backend.services.browser._import_clip_notes(
+        source_clip=slots[0].clip, target_clip=slots[1].clip, notes_mode="replace"
+    )
+
+    note = backend.get_clip_notes(0, 1, None, None, 62)["notes"][0]
+    assert imported == 4
+    assert (note["probability"], note["velocity_deviation"], note["release_velocity"]) == (
+        0.5,
+        10.0,
+        20,
+    )
 
 
 def test_undo_and_redo_use_song_api() -> None:
@@ -490,3 +646,24 @@ def test_scene_name_can_be_cleared() -> None:
     result = dispatch_command(backend, "set_scene_name", {"scene": 0, "name": ""})
 
     assert result == {"scene": 0, "name": ""}
+
+
+def test_clip_groove_amount_set_changes_the_shared_pool_entry() -> None:
+    backend, surface = _strict_groove_backend()
+    backend.clip_groove_set(0, 0, HIP_HOP_GROOVE_PATH)
+
+    result = backend.clip_groove_amount_set(0, 0, 0.25)
+
+    assert surface.song().groove_pool.grooves[0].timing_amount == 0.25
+    assert result["amount"] == 0.25
+    assert result["warnings"] == ["groove_amount_shared_by_clips_using_groove"]
+    assert backend.clip_groove_get(0, 0)["amount"] == 0.25
+
+
+def test_clip_groove_amount_is_null_without_a_groove() -> None:
+    backend, _surface = _strict_groove_backend()
+
+    assert backend.clip_groove_get(0, 0)["amount"] is None
+    with pytest.raises(CommandError) as exc_info:
+        backend.clip_groove_amount_set(0, 0, 0.25)
+    assert exc_info.value.code == "INVALID_ARGUMENT"

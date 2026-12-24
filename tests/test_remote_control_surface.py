@@ -44,6 +44,19 @@ class _CommandServerStub:
         self.polls.append(budget_s)
 
 
+class _UndoSong:
+    """Records undo-step boundaries the way Live's Song exposes them."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def begin_undo_step(self) -> None:
+        self.calls.append("begin")
+
+    def end_undo_step(self) -> None:
+        self.calls.append("end")
+
+
 def _make_surface(
     monkeypatch: pytest.MonkeyPatch,
     *,
@@ -54,6 +67,10 @@ def _make_surface(
         control_surface_module,
         "load_remote_config",
         lambda: remote_config or RemoteConfig(),
+    )
+    song = _UndoSong()
+    monkeypatch.setattr(
+        control_surface_module.AbletonCliRemoteSurface, "song", lambda _self: song, raising=False
     )
     return control_surface_module.AbletonCliRemoteSurface(object())
 
@@ -507,3 +524,50 @@ def test_server_answers_a_retry_sent_while_its_original_is_parked_without_rerunn
     assert response["request_id"] == "retry"
     assert response["result"] == {"is_playing": True, "idempotent_replay": True}
     assert dispatched == ["transport_play"]
+
+
+def test_each_command_is_one_undo_step(monkeypatch: pytest.MonkeyPatch) -> None:
+    surface = _make_surface(monkeypatch)
+    calls = surface.song().calls
+
+    def _dispatch(_backend: Any, name: str, _args: dict[str, Any]) -> dict[str, Any]:
+        calls.append(name)
+        return {}
+
+    monkeypatch.setattr(control_surface_module, "dispatch_command", _dispatch)
+    surface._execute_command("create_clip", {}, {})
+    surface._execute_command("set_clip_name", {}, {})
+
+    assert calls == ["begin", "create_clip", "end", "begin", "set_clip_name", "end"]
+
+
+def test_a_failing_command_still_ends_its_undo_step(monkeypatch: pytest.MonkeyPatch) -> None:
+    surface = _make_surface(monkeypatch)
+
+    def _dispatch(*_args: Any) -> dict[str, Any]:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(control_surface_module, "dispatch_command", _dispatch)
+    with pytest.raises(CommandExecutionError):
+        surface._execute_command("create_clip", {}, {})
+
+    assert surface.song().calls == ["begin", "end"]
+
+
+@pytest.mark.parametrize(
+    ("name", "args"),
+    [
+        ("song_undo", {}),
+        ("song_redo", {}),
+        ("execute_batch", {"steps": [{"name": "song_info"}, {"name": "song_undo"}]}),
+    ],
+)
+def test_undo_and_redo_do_not_open_an_undo_step(
+    monkeypatch: pytest.MonkeyPatch, name: str, args: dict[str, Any]
+) -> None:
+    surface = _make_surface(monkeypatch)
+    monkeypatch.setattr(control_surface_module, "dispatch_command", lambda *_args: {})
+
+    surface._execute_command(name, args, {})
+
+    assert surface.song().calls == []

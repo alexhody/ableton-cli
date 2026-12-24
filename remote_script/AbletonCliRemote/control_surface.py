@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import hmac
 from collections import OrderedDict
-from contextlib import nullcontext
+from collections.abc import Iterator
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from typing import Any
 
@@ -53,6 +54,19 @@ IDEMPOTENCY_CACHE_SIZE = 256
 #: idempotency cache instead of being executed again. No command handler may
 #: return a result key by this name.
 IDEMPOTENT_REPLAY_FIELD = "idempotent_replay"
+
+
+#: Commands that walk Live's undo history and so must not run inside an undo step.
+_HISTORY_COMMANDS = frozenset({"song_undo", "song_redo"})
+
+
+def _walks_undo_history(name: str, args: dict[str, Any]) -> bool:
+    if name != "execute_batch":
+        return name in _HISTORY_COMMANDS
+    steps = args.get("steps")
+    return isinstance(steps, list) and any(
+        isinstance(step, dict) and step.get("name") in _HISTORY_COMMANDS for step in steps
+    )
 
 
 @dataclass(slots=True)
@@ -167,6 +181,23 @@ class AbletonCliRemoteSurface(_ControlSurface):
                 hint=f"Use any of: {', '.join(EVENT_NAMES)}.",
             ) from exc
 
+    @contextmanager
+    def _undo_step(self, name: str, args: dict[str, Any]) -> Iterator[None]:
+        """Make the command one entry in Live's undo history.
+
+        Without explicit bounds Live merges consecutive API edits, so a single
+        undo would revert several commands. A step with no edits adds no entry.
+        """
+        if _walks_undo_history(name, args):
+            yield
+            return
+        song = self.song()
+        song.begin_undo_step()
+        try:
+            yield
+        finally:
+            song.end_undo_step()
+
     def _execute_command(
         self, name: str, args: dict[str, Any], meta: dict[str, Any]
     ) -> dict[str, Any]:
@@ -179,7 +210,8 @@ class AbletonCliRemoteSurface(_ControlSurface):
         if key is not None and key in self._in_flight:
             return self._follow_in_flight(key, self._in_flight[key])
         try:
-            result = dispatch_command(self._backend, name, args)
+            with self._undo_step(name, args):
+                result = dispatch_command(self._backend, name, args)
         except Exception as exc:  # noqa: BLE001
             error = _as_command_error(exc)
             # Recorded even when the client has already given up waiting — that

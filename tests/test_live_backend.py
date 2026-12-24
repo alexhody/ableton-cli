@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import threading
 import time
 from dataclasses import dataclass, field, replace
@@ -192,8 +193,14 @@ class _ExtendedNoteMixin:
             )
             self._next_note_id += 1
 
-    def add_new_notes(self, specs: tuple[Any, ...]) -> None:
+    def add_new_notes(self, specs: tuple[Any, ...]) -> list[int]:
+        """Like Live: a note replaces one with the same pitch and start, and only
+        the ids of the notes that are in the clip afterwards are returned."""
+        added: list[int] = []
         for spec in specs:
+            position = (int(spec.pitch), float(spec.start_time))
+            self._notes = [n for n in self._notes if (n.pitch, n.start_time) != position]
+            added.append(self._next_note_id)
             self._notes.append(
                 _MidiNote(
                     note_id=self._next_note_id,
@@ -208,6 +215,12 @@ class _ExtendedNoteMixin:
                 )
             )
             self._next_note_id += 1
+        present = {note.note_id for note in self._notes}
+        return [note_id for note_id in added if note_id in present]
+
+    def get_all_notes_extended(self) -> list[_MidiNote]:
+        """Every note, wherever it sits relative to the markers and the loop."""
+        return [replace(note) for note in self._notes]
 
     def apply_note_modifications(self, notes: tuple[Any, ...]) -> None:
         by_id = {note.note_id: index for index, note in enumerate(self._notes)}
@@ -266,7 +279,6 @@ class _ArrangementClip(_ExtendedNoteMixin):
     is_midi_clip: bool
     file_path: str | None = None
     groove: _Groove | None = None
-    groove_amount: float = 0.5
     _notes: list[_MidiNote] = field(default_factory=list)
     _next_note_id: int = 1
 
@@ -288,7 +300,6 @@ class _ArrangementAudioClip:
         self.start_marker = 0.0
         self.end_marker = 8.0
         self.groove: _Groove | None = None
-        self.groove_amount = 0.5
 
     @property
     def length(self) -> float:
@@ -322,12 +333,12 @@ class _Clip(_ExtendedNoteMixin):
         self.is_midi_clip = bool(is_midi_clip)
         self.start_marker = float(start_marker)
         self.end_marker = float(end_marker) if end_marker is not None else float(length)
+        self.loop_start = 0.0
         self.file_path = file_path
         self.is_playing = False
         self.is_recording = False
         self.muted = False
         self.groove: _Groove | None = None
-        self.groove_amount = 0.5
         self._notes: list[_MidiNote] = []
         self._next_note_id = 1
 
@@ -357,6 +368,12 @@ class _ClipSlot:
         if self.has_clip:
             raise RuntimeError("slot occupied")
         self.clip = _Clip(length=length, is_audio_clip=False, is_midi_clip=True)
+
+    def duplicate_clip_to(self, target: _ClipSlot) -> None:
+        """Live copies the whole clip, replacing whatever the target slot holds."""
+        if self.clip is None:
+            raise RuntimeError("source slot is empty")
+        target.clip = copy.deepcopy(self.clip)
 
     def fire(self) -> None:
         # Real Ableton Live allows firing an empty slot on an armed,
@@ -433,9 +450,12 @@ class _Track:
 
 @dataclass(slots=True)
 class _Groove:
-    """Live.Groove.Groove: a Groove Pool entry, named after its .agr file."""
+    """Live.Groove.Groove: a Groove Pool entry, named after its .agr file.
+
+    The amounts belong to the pool entry, so every clip using it shares them."""
 
     name: str
+    timing_amount: float = 1.0
 
 
 @dataclass(slots=True)
@@ -598,7 +618,6 @@ class _Browser:
             assert slot.clip is not None
             slot.clip.set_notes(((60, 0.0, 0.5, 100, False),))
             slot.clip.groove = _Groove("Hip Hop Boom Bap 16ths 90 bpm")
-            slot.clip.groove_amount = 0.5
             target_track.name = str(item.name)
             return
 
@@ -1901,7 +1920,6 @@ def test_live_backend_load_existing_mode_notes_mode_imports_length_and_groove() 
     assert target_slot.clip is not None
     target_slot.clip.set_notes(((72, 0.25, 0.5, 90, False),))
     target_slot.clip.groove = _Groove("Old")
-    target_slot.clip.groove_amount = 0.1
 
     browser = surface.application().browser
     original_load_item = browser.load_item
@@ -1917,7 +1935,6 @@ def test_live_backend_load_existing_mode_notes_mode_imports_length_and_groove() 
         assert source_slot.clip is not None
         source_slot.clip.set_notes(((60, 0.0, 0.5, 100, False),))
         source_slot.clip.groove = _Groove("Hip Hop Boom Bap 16ths 90 bpm")
-        source_slot.clip.groove_amount = 0.7
         surface.song().tracks.append(new_track)
 
     browser.load_item = _load_item_force_new_track  # type: ignore[method-assign]
@@ -1958,8 +1975,6 @@ def test_live_backend_load_existing_mode_notes_mode_ignores_read_only_target_pro
             "length",
             "groove",
             "groove_assignment",
-            "groove_amount",
-            "groove_amount_value",
         }
 
         def __init__(self, length: float, name: str = "") -> None:
@@ -1995,7 +2010,6 @@ def test_live_backend_load_existing_mode_notes_mode_ignores_read_only_target_pro
         assert source_slot.clip is not None
         source_slot.clip.set_notes(((60, 0.0, 0.5, 100, False),))
         source_slot.clip.groove = _Groove("Hip Hop Boom Bap 16ths 90 bpm")
-        source_slot.clip.groove_amount = 0.7
         surface.song().tracks.append(new_track)
 
     browser.load_item = _load_item_force_new_track  # type: ignore[method-assign]

@@ -437,13 +437,6 @@ class LiveBackendTracksCutToDrumRackMixin:
             )
         clip_obj = slot.clip
         assert clip_obj is not None
-        add_new_notes = getattr(clip_obj, "add_new_notes", None)
-        if not callable(add_new_notes):
-            raise _not_supported_by_live_api(
-                message="Clip extended note write API is not available in Live API",
-                hint="Use a Live version exposing clip.add_new_notes (Live 12+).",
-            )
-
         notes: list[dict[str, Any]] = []
         for assignment in assignments:
             pitch = self._TRIGGER_PITCH_BASE + int(assignment["pad"])
@@ -463,12 +456,11 @@ class LiveBackendTracksCutToDrumRackMixin:
                     "mute": False,
                 }
             )
-        specs = tuple(self._ctx.services.clip_notes._note_specification(note) for note in notes)
-        add_new_notes(specs)
+        note_count = self._ctx.services.clip_notes._add_notes(clip_obj, notes)
         return {
             "trigger_clip_created": True,
             "trigger_clip_slot": trigger_clip_slot,
-            "trigger_note_count": len(notes),
+            "trigger_note_count": note_count,
         }
 
     def clip_cut_to_drum_rack(
