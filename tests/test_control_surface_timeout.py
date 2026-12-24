@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 import json
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -34,6 +35,10 @@ def _make_surface(
         control_surface_module,
         "load_remote_config",
         lambda: RemoteConfig(host="127.0.0.1", port=0),
+    )
+    song = SimpleNamespace(begin_undo_step=lambda: None, end_undo_step=lambda: None)
+    monkeypatch.setattr(
+        control_surface_module.AbletonCliRemoteSurface, "song", lambda _self: song, raising=False
     )
     return control_surface_module.AbletonCliRemoteSurface(object())
 

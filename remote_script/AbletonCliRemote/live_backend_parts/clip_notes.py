@@ -77,14 +77,28 @@ class LiveBackendClipNotesMixin:
                 kwargs[optional] = note[optional]
         return factory(**kwargs)
 
+    def _add_notes(self, clip_obj: Any, notes: list[dict[str, Any]]) -> int:
+        """Add notes and return how many are in the clip afterwards.
+
+        A note replaces one with the same pitch and start time, so fewer notes
+        than requested can land; Live returns the ids of those that did.
+        """
+        add_new_notes = getattr(clip_obj, "add_new_notes", None)
+        if not callable(add_new_notes):
+            raise _not_supported_by_live_api(
+                message="Clip extended note write API is not available in Live API",
+                hint="Use a Live version exposing clip.add_new_notes (Live 12+).",
+            )
+        specs = tuple(self._note_specification(note) for note in notes)
+        return len(add_new_notes(specs)) if specs else 0
+
     def _clip_note_vector(self, clip_obj: Any) -> Any:
-        time_span = max(float(getattr(clip_obj, "length", 0.0)), 0.0) + 1.0
-        return clip_obj.get_notes_extended(
-            from_pitch=0,
-            pitch_span=128,
-            from_time=0.0,
-            time_span=time_span,
-        )
+        """Every note in the clip, as the vector ``apply_note_modifications`` needs.
+
+        ``Clip.length`` is the loop's length, so a time range built from it misses
+        notes when the loop does not start at 0 or when notes sit outside it.
+        """
+        return clip_obj.get_all_notes_extended()
 
     def _clip_note_objects(self, clip_obj: Any) -> list[Any]:
         return list(self._clip_note_vector(clip_obj))
@@ -136,7 +150,7 @@ class LiveBackendClipNotesMixin:
     def _normalized_note_payload(self, note: dict[str, Any]) -> dict[str, Any]:
         return {
             "pitch": self._clamp_int(int(note["pitch"]), NOTE_PITCH_MIN, NOTE_PITCH_MAX),
-            "start_time": max(0.0, float(note["start_time"])),
+            "start_time": float(note["start_time"]),
             "duration": max(float(note["duration"]), 0.000001),
             "velocity": self._clamp_int(
                 int(note["velocity"]),
@@ -184,6 +198,10 @@ class LiveBackendClipNotesMixin:
         for index, note_obj in enumerate(filtered_objects):
             before = self._normalize_clip_note(note_obj)
             transformed = self._normalized_note_payload(transform(dict(before), index))
+            if before["start_time"] >= 0.0:
+                # A clip can hold notes before beat 0, but a transform must not move
+                # a note there, where it would drop out of the played part.
+                transformed["start_time"] = max(0.0, transformed["start_time"])
             if self._clip_note_tuple(before) == self._clip_note_tuple(transformed):
                 continue
             note_obj.pitch = transformed["pitch"]
@@ -218,16 +236,7 @@ class LiveBackendClipNotesMixin:
                 message="No clip in slot",
                 hint="Create a clip in the target slot before adding notes.",
             )
-        clip_obj = slot.clip
-        add_new_notes = getattr(clip_obj, "add_new_notes", None)
-        if not callable(add_new_notes):
-            raise _not_supported_by_live_api(
-                message="Clip extended note write API is not available in Live API",
-                hint="Use a Live version exposing clip.add_new_notes (Live 12+).",
-            )
-        specs = tuple(self._note_specification(note) for note in notes)
-        add_new_notes(specs)
-        return {"track": track, "clip": clip, "note_count": len(specs)}
+        return {"track": track, "clip": clip, "note_count": self._add_notes(slot.clip, notes)}
 
     def update_clip_notes(
         self,

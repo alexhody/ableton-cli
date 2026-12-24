@@ -240,22 +240,7 @@ class LiveBackendScenesArrangementMixin:
                 created_clip = self._arrangement_clips(track)[
                     self._created_arrangement_clip_index(track, normalized_start_time)
                 ]
-                add_new_notes = getattr(created_clip, "add_new_notes", None)
-                if not callable(add_new_notes):
-                    raise _not_supported_by_live_api(
-                        message="Arrangement clip extended note write API is not available "
-                        "in Live API",
-                        hint=(
-                            "Use a Live version exposing clip.add_new_notes for arrangement "
-                            "clips (Live 12+)."
-                        ),
-                    )
-                specs = tuple(
-                    self._ctx.services.clip_notes._note_specification(note) for note in notes
-                )
-                if specs:
-                    add_new_notes(specs)
-                notes_added = len(specs)
+                notes_added = self._ctx.services.clip_notes._add_notes(created_clip, notes)
             result = {
                 "track": track,
                 "start_time": normalized_start_time,
@@ -399,19 +384,8 @@ class LiveBackendScenesArrangementMixin:
             index,
             hint="Choose a MIDI arrangement clip from 'arrangement clip list'.",
         )
-        add_new_notes = getattr(clip, "add_new_notes", None)
-        if not callable(add_new_notes):
-            raise _not_supported_by_live_api(
-                message="Arrangement clip extended note write API is not available in Live API",
-                hint=(
-                    "Use a Live version exposing clip.add_new_notes for arrangement "
-                    "clips (Live 12+)."
-                ),
-            )
-        specs = tuple(self._ctx.services.clip_notes._note_specification(note) for note in notes)
-        if specs:
-            add_new_notes(specs)
-        return {"track": track, "index": index, "note_count": len(specs)}
+        note_count = self._ctx.services.clip_notes._add_notes(clip, notes)
+        return {"track": track, "index": index, "note_count": note_count}
 
     def arrangement_clip_notes_get(
         self,
@@ -833,15 +807,7 @@ class LiveBackendScenesArrangementMixin:
                     note_duration = duration_beats - note_start
                 if note_duration <= 0:
                     continue
-                repeated_notes.append(
-                    {
-                        "pitch": int(note["pitch"]),
-                        "start_time": note_start,
-                        "duration": note_duration,
-                        "velocity": int(note["velocity"]),
-                        "mute": bool(note["mute"]),
-                    }
-                )
+                repeated_notes.append({**note, "start_time": note_start, "duration": note_duration})
         return repeated_notes
 
     def _arrangement_from_session_add_midi_clip(
@@ -866,8 +832,15 @@ class LiveBackendScenesArrangementMixin:
             source_notes=source_notes,
             duration_beats=duration_beats,
         )
+        # The clip plays its loop, which can start anywhere; notes outside it are silent.
+        loop_start = float(source_clip.loop_start)
+        looped_notes = [
+            {**note, "start_time": float(note["start_time"]) - loop_start}
+            for note in source_notes
+            if loop_start <= float(note["start_time"]) < loop_start + source_length
+        ]
         repeated_notes = self._arrangement_from_session_repeated_notes(
-            source_notes=source_notes,
+            source_notes=looped_notes,
             source_length=source_length,
             duration_beats=duration_beats,
         )

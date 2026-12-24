@@ -431,21 +431,6 @@ class LiveBackendBrowserLoadMixin:
             )
         return selected_scene_index
 
-    @staticmethod
-    def _clip_note_tuples(
-        notes: list[dict[str, Any]],
-    ) -> tuple[tuple[int, float, float, int, bool], ...]:
-        return tuple(
-            (
-                int(note["pitch"]),
-                float(note["start_time"]),
-                float(note["duration"]),
-                int(note["velocity"]),
-                bool(note["mute"]),
-            )
-            for note in notes
-        )
-
     def _import_clip_notes(
         self,
         *,
@@ -466,16 +451,7 @@ class LiveBackendBrowserLoadMixin:
                 hint="Use notes_mode replace or append.",
             )
 
-        set_notes = getattr(target_clip, "set_notes", None)
-        if not callable(set_notes):
-            raise _not_supported_by_live_api(
-                message="Clip note write API is not available in Live API",
-                hint="Use a Live version exposing clip.set_notes for MIDI clips.",
-            )
-        note_payload = self._clip_note_tuples(source_notes)
-        if note_payload:
-            set_notes(note_payload)
-        return len(note_payload)
+        return self._ctx.services.clip_notes._add_notes(target_clip, source_notes)
 
     @staticmethod
     def _import_clip_length(*, source_clip: Any, target_clip: Any) -> bool:
@@ -495,7 +471,7 @@ class LiveBackendBrowserLoadMixin:
 
     @staticmethod
     def _import_clip_groove(*, source_clip: Any, target_clip: Any) -> bool:
-        imported = False
+        # The amounts live on the Groove Pool entry, so they come along with it.
         for attribute in ("groove", "groove_assignment"):
             if not hasattr(source_clip, attribute) or not hasattr(target_clip, attribute):
                 continue
@@ -503,22 +479,8 @@ class LiveBackendBrowserLoadMixin:
                 setattr(target_clip, attribute, getattr(source_clip, attribute))
             except Exception:
                 continue
-            imported = True
-            break
-
-        for attribute in ("groove_amount", "groove_amount_value"):
-            if not hasattr(source_clip, attribute) or not hasattr(target_clip, attribute):
-                continue
-            source_value = getattr(source_clip, attribute)
-            if isinstance(source_value, (int, float)):
-                try:
-                    setattr(target_clip, attribute, float(source_value))
-                except Exception:
-                    continue
-                imported = True
-            break
-
-        return imported
+            return True
+        return False
 
     @staticmethod
     def _copy_clip_name(*, source_clip: Any, target_clip: Any) -> None:
@@ -760,12 +722,7 @@ class LiveBackendBrowserLoadMixin:
             except Exception:
                 pass
 
-        if notes:
-            set_notes = getattr(source_clip, "set_notes", None)
-            if not callable(set_notes):
-                debug["materialize_reason"] = "source_clip_set_notes_unavailable"
-                return None, debug
-            set_notes(self._clip_note_tuples(notes))
+        self._ctx.services.clip_notes._add_notes(source_clip, notes)
         debug["materialize_reason"] = "materialized"
         return source_clip, debug
 

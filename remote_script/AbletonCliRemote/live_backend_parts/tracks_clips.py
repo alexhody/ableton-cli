@@ -56,13 +56,6 @@ class LiveBackendTracksClipsMixin:
                 return attribute
         return None
 
-    @staticmethod
-    def _clip_groove_amount_attr_name(clip_obj: Any) -> str | None:
-        for attribute in ("groove_amount", "groove_amount_value"):
-            if hasattr(clip_obj, attribute):
-                return attribute
-        return None
-
     def _require_clip_with_groove_support(self, *, track: int, clip: int) -> tuple[Any, str]:
         slot = self._ctx._clip_slot_at(track, clip)
         if not slot.has_clip:
@@ -135,20 +128,14 @@ class LiveBackendTracksClipsMixin:
         target_info: dict[str, str | None] | None = None,
     ) -> dict[str, Any]:
         """Describe the clip's groove. Live reports only the Groove Pool entry's
-        name, so the browser URI and path are known only right after a set."""
+        name, so the browser URI and path are known only right after a set.
+        ``amount`` is that entry's Timing amount: Live has none per clip."""
         current_groove = getattr(clip_obj, groove_attr, None)
         groove_name = (
             str(getattr(current_groove, "name", "")).strip() or None
             if current_groove is not None
             else None
         )
-
-        amount_attr = self._clip_groove_amount_attr_name(clip_obj)
-        amount: float | None = None
-        if amount_attr is not None:
-            raw_amount = getattr(clip_obj, amount_attr, None)
-            if isinstance(raw_amount, (int, float)):
-                amount = float(raw_amount)
 
         return {
             "track": track,
@@ -157,7 +144,7 @@ class LiveBackendTracksClipsMixin:
             "groove_uri": target_info["uri"] if target_info else None,
             "groove_path": target_info["path"] if target_info else None,
             "groove_name": groove_name,
-            "amount": amount,
+            "amount": float(current_groove.timing_amount) if current_groove is not None else None,
         }
 
     def create_clip(self, track: int, clip: int, length: float) -> dict[str, Any]:
@@ -213,30 +200,21 @@ class LiveBackendTracksClipsMixin:
 
     def clip_groove_amount_set(self, track: int, clip: int, value: float) -> dict[str, Any]:
         clip_obj, groove_attr = self._require_clip_with_groove_support(track=track, clip=clip)
-        current_payload = self._clip_groove_payload(
-            track=track,
-            clip=clip,
-            clip_obj=clip_obj,
-            groove_attr=groove_attr,
-        )
-        if not current_payload["has_groove"]:
+        groove = getattr(clip_obj, groove_attr, None)
+        if groove is None:
             raise _invalid_argument(
                 message="No groove is assigned to this clip",
                 hint="Set a groove with 'clip groove set' before changing amount.",
             )
-        amount_attr = self._clip_groove_amount_attr_name(clip_obj)
-        if amount_attr is None:
-            raise _not_supported_by_live_api(
-                message="Clip groove amount API is not available in Live API",
-                hint="Use a Live version exposing clip groove amount.",
-            )
-        setattr(clip_obj, amount_attr, float(value))
-        return self._clip_groove_payload(
+        groove.timing_amount = float(value)
+        payload = self._clip_groove_payload(
             track=track,
             clip=clip,
             clip_obj=clip_obj,
             groove_attr=groove_attr,
         )
+        payload["warnings"] = ["groove_amount_shared_by_clips_using_groove"]
+        return payload
 
     def clip_groove_clear(self, track: int, clip: int) -> dict[str, Any]:
         clip_obj, groove_attr = self._require_clip_with_groove_support(track=track, clip=clip)
@@ -691,35 +669,6 @@ class LiveBackendTracksClipsMixin:
         replace_file(audio_path)
         return {"track": track, "clip": clip, "audio_path": audio_path, "replaced": True}
 
-    def _duplicate_clip_to_destination(
-        self,
-        *,
-        track: int,
-        destination_clip: int,
-        source_clip: Any,
-        source_length: float,
-        live_notes: list[tuple[int, float, float, int, bool]],
-    ) -> None:
-        destination_slot = self._ctx._clip_slot_at(track, destination_clip)
-        if destination_slot.has_clip:
-            raise _invalid_argument(
-                message=f"Destination clip slot already has a clip: {destination_clip}",
-                hint="Use empty destination clip slots.",
-            )
-
-        destination_slot.create_clip(source_length)
-        if not destination_slot.has_clip:
-            raise CommandError(
-                code="INTERNAL_ERROR",
-                message="Clip duplication did not create destination clip",
-                hint="Retry and check Ableton logs.",
-            )
-        destination_clip_obj = destination_slot.clip
-        assert destination_clip_obj is not None
-        if live_notes:
-            destination_clip_obj.set_notes(tuple(live_notes))
-        destination_clip_obj.name = str(getattr(source_clip, "name", ""))
-
     def clip_duplicate(
         self,
         track: int,
@@ -747,24 +696,6 @@ class LiveBackendTracksClipsMixin:
 
         source_clip = source_slot.clip
         assert source_clip is not None
-        source_length = float(getattr(source_clip, "length", 0.0))
-        if source_length <= 0:
-            raise _invalid_argument(
-                message="Source clip length must be > 0",
-                hint="Duplicate only clips with positive length.",
-            )
-
-        source_notes = self._ctx.services.clip_notes._clip_notes_extended(source_clip)
-        live_notes = [
-            (
-                int(note["pitch"]),
-                float(note["start_time"]),
-                float(note["duration"]),
-                int(note["velocity"]),
-                bool(note["mute"]),
-            )
-            for note in source_notes
-        ]
         destination_clips = [dst_clip] if dst_clip is not None else list(dst_clips or [])
         if not destination_clips:
             raise _invalid_argument(
@@ -772,6 +703,7 @@ class LiveBackendTracksClipsMixin:
                 hint="Pass at least one destination clip index.",
             )
         seen: set[int] = set()
+        destination_slots: list[Any] = []
         for destination in destination_clips:
             if destination == src_clip:
                 raise _invalid_argument(
@@ -784,13 +716,21 @@ class LiveBackendTracksClipsMixin:
                     hint="Remove duplicate destination clip indexes.",
                 )
             seen.add(destination)
-            self._duplicate_clip_to_destination(
-                track=track,
-                destination_clip=destination,
-                source_clip=source_clip,
-                source_length=source_length,
-                live_notes=live_notes,
-            )
+            destination_slot = self._ctx._clip_slot_at(track, destination)
+            if destination_slot.has_clip:
+                raise _invalid_argument(
+                    message=f"Destination clip slot already has a clip: {destination}",
+                    hint="Use empty destination clip slots.",
+                )
+            destination_slots.append(destination_slot)
+
+        for destination_slot in destination_slots:
+            source_slot.duplicate_clip_to(destination_slot)
+        note_count = (
+            len(self._ctx.services.clip_notes._clip_note_objects(source_clip))
+            if source_clip.is_midi_clip
+            else 0
+        )
 
         if len(destination_clips) == 1:
             return {
@@ -798,7 +738,7 @@ class LiveBackendTracksClipsMixin:
                 "src_clip": src_clip,
                 "dst_clip": destination_clips[0],
                 "duplicated": True,
-                "note_count": len(live_notes),
+                "note_count": note_count,
             }
         return {
             "track": track,
@@ -806,5 +746,5 @@ class LiveBackendTracksClipsMixin:
             "dst_clips": destination_clips,
             "duplicated": True,
             "duplicated_count": len(destination_clips),
-            "note_count": len(live_notes),
+            "note_count": note_count,
         }

@@ -734,7 +734,7 @@ On Live 12.4 this applies to:
 - `scenes move`
 - `mixer cue-routing set`
 - `clip file replace`, `arrangement clip file replace`
-- `clip groove amount set`, and `clip groove clear` on a clip that has a groove
+- `clip groove clear` on a clip that has a groove
 
 `song undo|redo`, `arrangement record start|stop`, and `tracks delete` fail the same way only
 on Live versions whose API lacks them.
