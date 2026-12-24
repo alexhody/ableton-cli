@@ -610,6 +610,21 @@ def test_audio_clip_transpose_still_applies() -> None:
     assert arrangement_clip.pitch_coarse == -5
 
 
+def test_arrangement_warp_on_a_midi_clip_is_an_invalid_argument() -> None:
+    surface = _SurfaceStub()
+    backend = LiveBackend(surface)
+    backend.arrangement_clip_create(track=0, start_time=0.0, length=4.0, audio_path=None)
+
+    for call in (
+        lambda: backend.arrangement_clip_warp_get(0, 0),
+        lambda: backend.arrangement_clip_warp_set(0, 0, True, None),
+    ):
+        with pytest.raises(CommandError) as exc_info:
+            call()
+        assert exc_info.value.code == "INVALID_ARGUMENT"
+        assert "audio clip" in exc_info.value.message
+
+
 class _StrictGrooveClip(_Clip):
     """Live's Clip.groove setter takes only a Groove Pool entry: strings and None are rejected."""
 
@@ -661,7 +676,8 @@ def test_clip_groove_set_reuses_a_groove_already_in_the_pool() -> None:
     result = backend.clip_groove_set(0, 0, HIP_HOP_GROOVE_PATH)
 
     assert result["added_to_groove_pool"] is False
-    assert result["warnings"] == []
+    # The pool keeps only names, so this may be another file's groove.
+    assert result["warnings"] == ["groove_matched_by_name_only"]
     assert surface.song().tracks[0].clip_slots[0].clip.groove is existing
     assert surface.song().groove_pool.grooves == [existing]
     assert surface.application().browser.loaded_items == []

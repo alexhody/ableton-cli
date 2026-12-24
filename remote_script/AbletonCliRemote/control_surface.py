@@ -77,6 +77,11 @@ class _CachedResponse:
     error: CommandError | None = None
 
 
+def _token_bytes(token: str) -> bytes:
+    # compare_digest refuses strings with non-ASCII characters.
+    return token.encode("utf-8", "surrogatepass")
+
+
 def _as_command_error(error: Exception) -> CommandError:
     """Normalize a dispatch failure for caching and for the protocol boundary."""
     if isinstance(error, CommandError):
@@ -140,7 +145,9 @@ class AbletonCliRemoteSurface(_ControlSurface):
         provided_auth_token = meta.get("auth_token")
         if self._auth_token is not None and (
             not isinstance(provided_auth_token, str)
-            or not hmac.compare_digest(provided_auth_token, self._auth_token)
+            or not hmac.compare_digest(
+                _token_bytes(provided_auth_token), _token_bytes(self._auth_token)
+            )
         ):
             raise CommandExecutionError(
                 code=RemoteErrorCode.UNAUTHORIZED.value,
@@ -221,6 +228,7 @@ class AbletonCliRemoteSurface(_ControlSurface):
             raise _execution_error(error) from exc
         if isinstance(result, PendingResult):
             result.translate_errors(lambda exc: _execution_error(_as_command_error(exc)))
+            result.edit_scope = lambda: self._undo_step(name, args)
             if key is not None:
                 # Cached once the server resolves it, a tick or more later.
                 self._in_flight[key] = result

@@ -187,6 +187,21 @@ def test_locator_add_rejects_a_time_past_the_song_end(backend, song) -> None:
     assert song.current_song_time == 4.0
 
 
+def test_a_failed_locator_command_puts_the_playhead_back(backend, song) -> None:
+    song.current_song_time = 8.0
+    song.tick()
+    pending = dispatch_command(backend, "locator_add", {"time": 16.0, "name": None})
+    song.current_song_time = 12.0  # Live put the playhead somewhere else
+    song.tick()
+
+    with pytest.raises(CommandError):
+        pending.resolve()
+    song.tick()
+
+    assert song.current_song_time == 8.0
+    assert song.cue_points == []
+
+
 def test_locator_add_fails_when_the_playhead_does_not_move(backend, song) -> None:
     pending = dispatch_command(backend, "locator_add", {"time": 32.0, "name": None})
     song._waiting.clear()
@@ -344,3 +359,98 @@ def test_capture_midi_needs_something_to_capture(backend, song) -> None:
     song.can_capture_midi = True
     assert _run(backend, "transport_capture_midi") == {"captured": True}
     assert song.capture_calls == 1
+
+
+def test_loop_set_accepts_exactly_one_beat_off_the_grid(backend) -> None:
+    # 1.4 - 0.4 is 0.9999999999999999 in floating point.
+    result = _run(backend, "transport_loop_set", start=0.4, end=1.4, enabled=None)
+
+    assert (result["start"], result["length"]) == (0.4, 1.0)
+
+
+def _run_batch(backend: LiveBackend, *steps: tuple[str, dict[str, Any]]) -> dict[str, Any]:
+    """Run a batch the way the server does: check it once per tick until it is done."""
+    args = {"steps": [{"name": name, "args": step_args} for name, step_args in steps]}
+    result = dispatch_command(backend, "execute_batch", args)
+    for _ in range(20):
+        if not isinstance(result, PendingResult):
+            return result
+        backend.context._song().tick()
+        if result.ready():
+            return result.resolve()
+    raise AssertionError("the batch never finished")
+
+
+def test_batch_waits_for_live_between_steps(backend, song) -> None:
+    song.current_song_time = 8.0
+    song.tick()
+
+    result = _run_batch(
+        backend,
+        ("locator_add", {"time": 16.0, "name": "Verse"}),
+        ("locator_add", {"time": 32.0, "name": "Drop"}),
+        ("transport_loop_set", {"start": None, "end": None, "enabled": True}),
+        ("locators_list", {}),
+    )
+
+    assert result["step_count"] == 4
+    assert [item["index"] for item in result["results"]] == [0, 1, 2, 3]
+    assert result["results"][2]["result"]["enabled"] is True
+    names = [item["name"] for item in result["results"][3]["result"]["locators"]]
+    assert names == ["Verse", "Drop"]
+    song.tick()
+    assert song.current_song_time == 8.0
+
+
+def test_batch_stops_at_a_step_that_fails_on_a_later_tick(backend, song) -> None:
+    _run(backend, "locator_add", time=16.0, name="Verse")
+
+    with pytest.raises(CommandError) as exc_info:
+        _run_batch(
+            backend,
+            ("locators_list", {}),
+            ("locator_add", {"time": 16.0, "name": "Again"}),
+            ("locator_add", {"time": 32.0, "name": "Never"}),
+        )
+
+    details = exc_info.value.details
+    assert exc_info.value.code == "BATCH_STEP_FAILED"
+    assert (details["failed_step_index"], details["failed_step_name"]) == (1, "locator_add")
+    assert details["failed_error"]["code"] == "INVALID_ARGUMENT"
+    assert len(details["results"]) == 1
+    assert _locators(backend) == [(0, "Verse", 16.0)]
+
+
+def test_batch_gives_up_waiting_for_a_step_after_that_steps_own_timeout(
+    backend, song, monkeypatch
+) -> None:
+    now = {"value": 0.0}
+    monkeypatch.setattr(
+        "remote_script.AbletonCliRemote.command_backend_handlers_batch.monotonic",
+        lambda: now["value"],
+    )
+    steps = [{"name": "transport_punch_set", "args": {"punch_in": True, "punch_out": None}}]
+    pending = dispatch_command(backend, "execute_batch", {"steps": steps})
+
+    assert not pending.ready()  # Live has not applied it
+    now["value"] = 5.0
+
+    assert pending.ready()
+    assert pending.resolve()["results"][0]["result"] == {"punch_in": False, "punch_out": False}
+
+
+def test_batch_keeps_a_playhead_set_by_an_earlier_step(backend, song) -> None:
+    result = _run_batch(
+        backend,
+        ("transport_position_set", {"beats": 12.0}),
+        ("locator_add", {"time": 16.0, "name": "Verse"}),
+        ("transport_position_get", {}),
+    )
+
+    assert [item["result"].get("current_time") for item in result["results"]] == [12.0, None, 12.0]
+
+
+def test_position_set_during_playback_answers_at_once(backend, song) -> None:
+    song.is_playing = True
+
+    assert dispatch_command(backend, "transport_position_set", {"beats": 12.0}).ready()

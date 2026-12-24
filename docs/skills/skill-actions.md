@@ -121,7 +121,7 @@ Stable action names and CLI mappings for automation wrappers.
 | `lom_get` | `uv run ableton-cli --output json lom get <path>` | Read any Live API property by path. |
 | `lom_set` | `uv run ableton-cli --output json lom set <path> '<json>'` | Change any writable Live API property by path. |
 | `lom_call` | `uv run ableton-cli --output json lom call <path> --args-json '<json-array>'` | Call any Live API function by path. |
-| `execute_batch` | `uv run ableton-cli --output json batch run (--steps-file <path> | --steps-json '<json>' | --steps-stdin) [--continue-on-error]` | Execute multiple remote commands atomically from JSON input. |
+| `execute_batch` | `uv run ableton-cli --output json batch run (--steps-file <path> | --steps-json '<json>' | --steps-stdin) [--continue-on-error]` | Execute multiple remote commands in order from JSON input. |
 
 ## CLI-only commands (not stable actions)
 
@@ -161,7 +161,7 @@ Stable action names and CLI mappings for automation wrappers.
 
 Not implemented (these exit `20` with `error.code=NOT_IMPLEMENTED`): `remix setup-sound`, `remix mix-macro`, `remix setup-mix`, `remix setup-returns`, `remix setup-sidechain`, `remix device-chain apply`, `audio stems split`. Each error carries a hint naming the commands that do the job.
 
-Operational note: after `install-remote-script --yes`, reload Ableton's Control Surface assignment (`None` -> `AbletonCliRemote`) or restart Ableton Live to apply updated Remote Script code.
+Operational note: after `install-remote-script --yes`, restart Ableton Live. Live loads the Remote Script only when it starts, so re-selecting the Control Surface isn't enough.
 
 Operational note: verify the active Remote Script via `uv run ableton-cli --output json ping` (`result.remote_script_version`, `result.supported_commands`) before troubleshooting command behavior.
 

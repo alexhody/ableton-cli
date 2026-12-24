@@ -683,7 +683,9 @@ class LiveBackendScenesArrangementMixin:
         return self.arrangement_clip_props_get(track, index)
 
     def arrangement_clip_warp_get(self, track: int, index: int) -> dict[str, Any]:
-        clip = self._arrangement_clip_at(track, index)
+        clip = self._ctx.services.tracks_clips._require_audio_clip(
+            self._arrangement_clip_at(track, index), action="reading warp state"
+        )
         return {
             "track": track,
             "index": index,
@@ -698,7 +700,9 @@ class LiveBackendScenesArrangementMixin:
         enabled: bool,
         mode: str | None,
     ) -> dict[str, Any]:
-        clip = self._arrangement_clip_at(track, index)
+        clip = self._ctx.services.tracks_clips._require_audio_clip(
+            self._arrangement_clip_at(track, index), action="updating warp state"
+        )
         self._ctx.services.tracks_clips._set_required_clip_attr(
             clip, "warping", bool(enabled), api_name="warp"
         )

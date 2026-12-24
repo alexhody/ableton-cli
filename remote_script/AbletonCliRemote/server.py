@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import math
-import select
 import socket
 import time
 from collections import deque
@@ -389,15 +388,12 @@ class AbletonCommandServer:
     # -- socket I/O -------------------------------------------------------
 
     def _read_ready_sockets(self, listener: socket.socket) -> None:
-        readers = [listener]
-        readers.extend(c.sock for c in self._connections.values() if not c.closing)
-        readable, _, _ = select.select(readers, [], [], 0)
-        for sock in readable:
-            if sock is listener:
-                self._accept_all(listener)
-                continue
-            connection = self._connections.get(sock)
-            if connection is not None and not connection.closed:
+        # Every socket is non-blocking, so just try each one. select() would fail
+        # for file descriptors of 1,024 and up, which Live can reach.
+        connections = list(self._connections.values())
+        self._accept_all(listener)
+        for connection in connections:
+            if not (connection.closing or connection.closed or connection.read_closed):
                 self._read(connection)
 
     def _accept_all(self, listener: socket.socket) -> None:
@@ -410,11 +406,13 @@ class AbletonCommandServer:
                 # e.g. ECONNABORTED: the peer gave up before we accepted.
                 return
             sock.setblocking(False)
-            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             try:
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, _SEND_BUFFER_BYTES)
             except OSError:
-                pass  # Optional tuning; the kernel default still works.
+                # Optional tuning. It also fails when the peer already reset the
+                # connection, which the read below then notices and closes.
+                pass
             connection = _Connection(sock=sock)
             self._connections[sock] = connection
             # A single-shot client sends its request right after connecting;
