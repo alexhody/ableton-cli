@@ -222,7 +222,7 @@ def _register_import_browser_command(
             bool,
             typer.Option(
                 "--import-length/--no-import-length",
-                help="Copy source clip length into the destination arrangement clip",
+                help="Copy the source clip's loop and markers",
             ),
         ] = False,
         import_groove: Annotated[

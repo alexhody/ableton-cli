@@ -29,7 +29,8 @@ class NoteFieldSpec:
 
 NOTE_FIELD_SPECS: tuple[NoteFieldSpec, ...] = (
     NoteFieldSpec(name="pitch", kind="int", required=True, minimum=0, maximum=127),
-    NoteFieldSpec(name="start_time", kind="float", required=True, minimum=0.0),
+    # No minimum: a clip can hold notes before beat 0, and Live returns them.
+    NoteFieldSpec(name="start_time", kind="float", required=True),
     NoteFieldSpec(
         name="duration", kind="float", required=True, minimum=0.0, exclusive_minimum=True
     ),

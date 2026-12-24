@@ -75,7 +75,10 @@ class LiveBackendBrowserLoadMixin:
             yield
         finally:
             for attr, value in saved.items():
-                setattr(view, attr, value)
+                # The main and return tracks have no highlighted slot, and Live
+                # refuses None; restoring the selected track clears it again.
+                if value is not None:
+                    setattr(view, attr, value)
 
     def _pool_groove_named(self, name: str) -> Any | None:
         pool = getattr(self._ctx._song(), "groove_pool", None)
@@ -177,7 +180,7 @@ class LiveBackendBrowserLoadMixin:
         return clip_slot
 
     @staticmethod
-    def _is_midi_clip_browser_item(item: Any) -> bool:
+    def _is_live_clip_browser_item(item: Any) -> bool:
         name = str(getattr(item, "name", "")).strip().lower()
         return bool(name.endswith(".alc"))
 
@@ -187,25 +190,6 @@ class LiveBackendBrowserLoadMixin:
             return False
         name = str(getattr(item, "name", "")).strip().lower()
         return name.endswith(_AUDIO_SAMPLE_EXTENSIONS)
-
-    def _require_midi_clip_destination(
-        self,
-        *,
-        item: Any,
-        target_track: Any,
-        target_track_mode: str,
-        clip_slot: int | None,
-    ) -> None:
-        if not self._is_midi_clip_browser_item(item):
-            return
-        if target_track_mode != "existing" and clip_slot is None:
-            return
-        if bool(getattr(target_track, "has_midi_input", False)):
-            return
-        raise _invalid_argument(
-            message="A MIDI clip (.alc) can only be placed into a clip slot of a MIDI track",
-            hint="Choose a MIDI track, or omit --clip-slot to let Live create a new track.",
-        )
 
     def _require_loaded_audio_clip(
         self,
@@ -232,29 +216,6 @@ class LiveBackendBrowserLoadMixin:
                 "item_name": str(getattr(item, "name", "")),
             },
         )
-
-    def _created_midi_clip_track(
-        self,
-        *,
-        song: Any,
-        item: Any,
-        target_track_mode: str,
-        clip_slot: int | None,
-        base_track_count: int,
-    ) -> dict[str, Any] | None:
-        """In auto mode without a slot, Live puts a .alc on a new track: report that track."""
-        if target_track_mode != "auto" or clip_slot is not None:
-            return None
-        if not self._is_midi_clip_browser_item(item):
-            return None
-        created_tracks = self._created_track_details(
-            after=list(getattr(song, "tracks", [])),
-            base_track_count=base_track_count,
-        )
-        clip_tracks = [track for track in created_tracks if bool(track["has_clip"])]
-        if len(clip_tracks) != 1:
-            return None
-        return clip_tracks[0]
 
     @staticmethod
     def _created_tracks_since(
@@ -386,10 +347,9 @@ class LiveBackendBrowserLoadMixin:
                 return latest_created_tracks, None
             sleep(_BROWSER_IMPORT_SETTLE_POLL_INTERVAL_SECONDS)
 
-    @staticmethod
-    def _scene_index(song: Any, scene_obj: Any) -> int | None:
+    def _scene_index(self, song: Any, scene_obj: Any) -> int | None:
         for index, scene in enumerate(list(getattr(song, "scenes", []))):
-            if scene is scene_obj:
+            if self._ctx._same_live_object(scene, scene_obj):
                 return index
         return None
 
@@ -455,16 +415,18 @@ class LiveBackendBrowserLoadMixin:
 
     @staticmethod
     def _import_clip_length(*, source_clip: Any, target_clip: Any) -> bool:
-        if not hasattr(source_clip, "length") or not hasattr(target_clip, "length"):
-            return False
-        source_length = getattr(source_clip, "length", None)
-        if not isinstance(source_length, (int, float)):
-            return False
-        normalized_length = float(source_length)
-        if normalized_length <= 0:
-            return False
+        """Copy the loop and markers; ``Clip.length`` is read-only and follows the loop."""
         try:
-            target_clip.length = normalized_length
+            target_clip.looping = source_clip.looping
+            for start, end in (("loop_start", "loop_end"), ("start_marker", "end_marker")):
+                new_start, new_end = getattr(source_clip, start), getattr(source_clip, end)
+                # Live refuses a start at or past the current end, and the reverse.
+                if new_start < getattr(target_clip, end):
+                    setattr(target_clip, start, new_start)
+                    setattr(target_clip, end, new_end)
+                else:
+                    setattr(target_clip, end, new_end)
+                    setattr(target_clip, start, new_start)
         except Exception:
             return False
         return True
@@ -501,40 +463,22 @@ class LiveBackendBrowserLoadMixin:
             )
         delete_track(track_index)
 
-    def _target_clip_for_import(
-        self,
-        *,
-        target_track: Any,
-        clip_slot: int,
-        source_clip: Any,
-        require_existing_clip: bool,
-    ) -> Any:
+    @staticmethod
+    def _target_slot(*, target_track: Any, clip_slot: int) -> Any:
         target_slots = list(getattr(target_track, "clip_slots", []))
         if clip_slot < 0 or clip_slot >= len(target_slots):
             raise _invalid_argument(
                 message=f"clip_slot out of range after load: {clip_slot}",
                 hint="Use a valid clip slot index for the target track.",
             )
-        target_slot = target_slots[clip_slot]
-        if not bool(getattr(target_slot, "has_clip", False)):
-            if require_existing_clip:
-                raise _invalid_argument(
-                    message="No clip in slot",
-                    hint="Create a clip before importing browser MIDI notes.",
-                )
-            create_clip = getattr(target_slot, "create_clip", None)
-            if not callable(create_clip):
-                raise _not_supported_by_live_api(
-                    message="Clip creation API is not available in Live API",
-                    hint="Use a Live version exposing clip_slot.create_clip.",
-                )
-            source_length = max(float(getattr(source_clip, "length", 1.0)), 0.000001)
-            create_clip(source_length)
-        target_clip = getattr(target_slot, "clip", None)
+        return target_slots[clip_slot]
+
+    def _target_clip_for_import(self, *, target_track: Any, clip_slot: int) -> Any:
+        target_clip = self._target_slot(target_track=target_track, clip_slot=clip_slot).clip
         if target_clip is None:
             raise _invalid_argument(
-                message="Target clip slot did not contain a clip after creation",
-                hint="Retry with an existing or creatable MIDI clip slot.",
+                message="No clip in slot",
+                hint="Create a clip before importing browser MIDI notes.",
             )
         return target_clip
 
@@ -789,9 +733,15 @@ class LiveBackendBrowserLoadMixin:
             )
 
         source_clip = source_track["clip"]
+        if not bool(source_clip.is_midi_clip):
+            self._delete_track(song, source_track_index)
+            raise _invalid_argument(
+                message="The Live Clip (.alc) holds audio, not MIDI notes",
+                hint="Choose a MIDI clip, or load this one with 'browser load --clip-slot'.",
+            )
         return source_track_index, source_clip
 
-    def _rehome_loaded_midi_clip_if_needed(
+    def _load_live_clip(
         self,
         *,
         song: Any,
@@ -799,59 +749,62 @@ class LiveBackendBrowserLoadMixin:
         target_track: Any,
         target_track_mode: str,
         clip_slot: int | None,
-        base_track_count: int,
-    ) -> tuple[int, int] | None:
-        # existing mode always rehomes; auto mode rehomes when the caller named a slot.
-        if target_track_mode == "new" or (target_track_mode == "auto" and clip_slot is None):
-            return None
-        if not self._is_midi_clip_browser_item(item):
-            return None
+    ) -> tuple[Any, int | None, int]:
+        """Load a .alc and return its track, that track's index if it is new, and the slot.
 
+        Live puts the clip on a new track after all others, and only while Session
+        view is shown. In auto mode without a slot the clip stays there; otherwise it
+        is copied into the slot, with its loop and markers, and that track is deleted.
+        """
+        keeps_new_track = target_track_mode == "auto" and clip_slot is None
+        if not keeps_new_track:
+            clip_slot = self._resolve_rehome_clip_slot(
+                song=song, target_track=target_track, clip_slot=clip_slot
+            )
+        base_track_count = len(list(song.tracks))
+        self._focus_session_view_for_load()
+        self._browser().load_item(item)
         created_tracks = self._created_track_details(
-            after=list(getattr(song, "tracks", [])),
-            base_track_count=base_track_count,
+            after=list(song.tracks), base_track_count=base_track_count
         )
-        if not created_tracks:
-            return None
-
         clip_tracks = [track for track in created_tracks if bool(track["has_clip"])]
-        if len(clip_tracks) != 1:
+        if len(clip_tracks) > 1:
             self._cleanup_created_tracks(song=song, base_track_count=base_track_count)
             self._raise_ambiguous_created_track_error(
                 message="Clip load created an ambiguous source track set",
                 hint="Retry with a deterministic MIDI clip target track and slot.",
                 created_tracks=created_tracks,
             )
-
-        source_clip = clip_tracks[0]["clip"]
-        if source_clip is None:
+        if not clip_tracks:
             self._cleanup_created_tracks(song=song, base_track_count=base_track_count)
-            raise _invalid_argument(
-                message="Loaded clip source track did not contain a clip",
-                hint="Retry with a loadable MIDI clip target.",
-            )
-
+            if (
+                clip_slot is None
+                or not self._target_slot(target_track=target_track, clip_slot=clip_slot).has_clip
+            ):
+                raise CommandError(
+                    code="INTERNAL_ERROR",
+                    message=f"Live did not load the clip '{getattr(item, 'name', '')}'",
+                    hint="Retry, or drag the clip into Session view in Live.",
+                )
+            return target_track, None, clip_slot
+        source = clip_tracks[0]
+        if clip_slot is None:
+            return source["track"], int(source["index"]), int(source["clip_slot"])
         try:
-            destination_clip_slot = self._resolve_rehome_clip_slot(
-                song=song,
-                target_track=target_track,
-                clip_slot=clip_slot,
+            source_slot = self._target_slot(
+                target_track=source["track"], clip_slot=int(source["clip_slot"])
             )
-            target_clip = self._target_clip_for_import(
-                target_track=target_track,
-                clip_slot=destination_clip_slot,
-                source_clip=source_clip,
-                require_existing_clip=False,
-            )
-            imported_note_count = self._import_clip_notes(
-                source_clip=source_clip,
-                target_clip=target_clip,
-                notes_mode="replace",
-            )
-            self._copy_clip_name(source_clip=source_clip, target_clip=target_clip)
-            return imported_note_count, destination_clip_slot
+            target_slot = self._target_slot(target_track=target_track, clip_slot=clip_slot)
+            try:
+                source_slot.duplicate_clip_to(target_slot)
+            except RuntimeError as exc:
+                raise _invalid_argument(
+                    message=f"Live could not put the clip into slot {clip_slot}: {exc}",
+                    hint="Put a MIDI clip on a MIDI track and an audio clip on an audio track.",
+                ) from exc
         finally:
             self._cleanup_created_tracks(song=song, base_track_count=base_track_count)
+        return target_track, None, clip_slot
 
     def load_instrument_or_effect(
         self,
@@ -915,12 +868,6 @@ class LiveBackendBrowserLoadMixin:
             track=track,
             target_track_mode=target_track_mode,
         )
-        self._require_midi_clip_destination(
-            item=item,
-            target_track=target,
-            target_track_mode=target_track_mode,
-            clip_slot=clip_slot,
-        )
         track_name_before = str(getattr(target, "name", "")) if preserve_track_name else None
         self._select_track_for_load(song=song, target_track=target)
         resolved_clip_slot = self._select_clip_slot_for_load(
@@ -932,7 +879,27 @@ class LiveBackendBrowserLoadMixin:
         imported_note_count: int | None = None
         length_imported: bool | None = None
         groove_imported: bool | None = None
-        if resolved_notes_mode is None:
+        if resolved_notes_mode is None and self._is_live_clip_browser_item(item):
+            try:
+                reported_track, new_track_index, resolved_clip_slot = self._load_live_clip(
+                    song=song,
+                    item=item,
+                    target_track=target,
+                    target_track_mode=target_track_mode,
+                    clip_slot=resolved_clip_slot,
+                )
+            except Exception:
+                if target_track_mode == "new":
+                    self._delete_track(song, resolved_track)
+                raise
+            if new_track_index is not None:
+                resolved_track = new_track_index
+            loaded_clip = reported_track.clip_slots[resolved_clip_slot].clip
+            if bool(loaded_clip.is_midi_clip):
+                imported_note_count = len(
+                    self._ctx.services.clip_notes._clip_note_objects(loaded_clip)
+                )
+        elif resolved_notes_mode is None:
             if resolved_clip_slot is not None:
                 # Live drops a sample into the highlighted slot only while Session view is shown.
                 self._focus_session_view_for_load()
@@ -943,27 +910,6 @@ class LiveBackendBrowserLoadMixin:
                 track=resolved_track,
                 clip_slot=resolved_clip_slot,
             )
-            rehomed = self._rehome_loaded_midi_clip_if_needed(
-                song=song,
-                item=item,
-                target_track=target,
-                target_track_mode=target_track_mode,
-                clip_slot=resolved_clip_slot,
-                base_track_count=base_track_count,
-            )
-            if rehomed is not None:
-                imported_note_count, resolved_clip_slot = rehomed
-            created_clip_track = self._created_midi_clip_track(
-                song=song,
-                item=item,
-                target_track_mode=target_track_mode,
-                clip_slot=resolved_clip_slot,
-                base_track_count=base_track_count,
-            )
-            if created_clip_track is not None:
-                reported_track = created_clip_track["track"]
-                resolved_track = int(created_clip_track["index"])
-                resolved_clip_slot = created_clip_track["clip_slot"]
         else:
             if target_track_mode != "existing":
                 raise _invalid_argument(
@@ -975,7 +921,7 @@ class LiveBackendBrowserLoadMixin:
                     message="notes_mode requires clip_slot",
                     hint="Use --clip-slot to select the destination clip.",
                 )
-            if not self._is_midi_clip_browser_item(item):
+            if not self._is_live_clip_browser_item(item):
                 raise _invalid_argument(
                     message="notes_mode is supported only for MIDI clip (.alc) browser items",
                     hint="Choose a .alc target from browser search/items.",
@@ -988,8 +934,6 @@ class LiveBackendBrowserLoadMixin:
                 target_clip = self._target_clip_for_import(
                     target_track=target,
                     clip_slot=resolved_clip_slot,
-                    source_clip=source_clip,
-                    require_existing_clip=True,
                 )
                 imported_note_count = self._import_clip_notes(
                     source_clip=source_clip,

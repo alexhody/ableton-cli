@@ -220,7 +220,7 @@ def clip_notes_import_browser(
         bool,
         typer.Option(
             "--import-length/--no-import-length",
-            help="Copy source clip length into the destination clip",
+            help="Copy the source clip's loop and markers",
         ),
     ] = False,
     import_groove: Annotated[

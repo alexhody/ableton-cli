@@ -281,7 +281,7 @@ def browser_load(
         bool,
         typer.Option(
             "--import-length/--no-import-length",
-            help="When using --notes-mode, copy source clip length into the destination clip",
+            help="With --notes-mode, copy the source clip's loop and markers",
         ),
     ] = False,
     import_groove: Annotated[
